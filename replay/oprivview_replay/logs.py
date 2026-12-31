@@ -21,7 +21,7 @@ SERVICES = (
   "longitudinalPlan", "deviceState", "narrowRoadCameraState", "roadCameraState", "longitudinalPlanSP", "liveMapDataSP",
   "carControl", "carOutput", "selfdriveStateSP", "onroadEvents", "driverMonitoringState", "carControlSP",
   "modelDataV2SP",
-  # the comma sends these without being asked (OPVIEW_EXTRA_SERVICES in its opview_slim.py)
+  # the comma sends these without being asked (OPVIEW_EXTRA_FIELDS in its opview_slim.py)
   "lateralTorqueParameters", "vehicleParameters", "gpsLocation", "gpsLocationExternal", "driverStateV2",
 )
 _ENCODE_IDX = ("narrowRoadEncodeIdx", "roadEncodeIdx")
