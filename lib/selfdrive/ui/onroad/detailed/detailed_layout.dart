@@ -53,6 +53,11 @@ const detailedSecondLeadColor = Color(0xFF2DD4BF);
 /// shown for a value that is not available right now
 const detailedNoValue = '–';
 
+String formatTargetAngle(UIState st) {
+  final target = st.targetAngle;
+  return target == null ? detailedNoValue : formatSteeringAngle(target);
+}
+
 // -- formatting --
 
 /// "-0.42 m/s²"; never "-0.00"
@@ -621,7 +626,7 @@ class DetailedSteeringPanel extends StatelessWidget {
           : null,
       rows: [
         ('Mode', mode, modeColor),
-        ('Target', on ? formatSteeringAngle(st.targetSteeringAngleDeg) : detailedNoValue, Colors.white),
+        ('Target', formatTargetAngle(st), Colors.white),
         ('Actual', formatSteeringAngle(st.steeringAngleDeg), Colors.white),
         ('Rate', '${st.steeringRateDeg.toStringAsFixed(1)}°/s', Colors.white),
         ('Torque cmd', on ? '${(st.torqueOutput * 100).round()}%' : detailedNoValue, Colors.white),

@@ -388,7 +388,7 @@ class EnhancedSteeringPills extends StatelessWidget {
         _infoPill(unit, 'STEER', modeText, modeColor),
         gap,
         // only meaningful while openpilot is steering
-        _infoPill(unit, 'TARGET', st.latActive ? formatSteeringAngle(st.targetSteeringAngleDeg) : '–',
+        _infoPill(unit, 'TARGET', st.targetAngle == null ? '–' : formatSteeringAngle(st.targetAngle!),
             HudColors.white),
         gap,
         _infoPill(unit, 'ACTUAL', formatSteeringAngle(st.steeringAngleDeg), HudColors.white),

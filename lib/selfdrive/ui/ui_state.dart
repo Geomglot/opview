@@ -75,6 +75,18 @@ class UIState extends ChangeNotifier {
   // carControl.actuators.steeringAngleDeg: the angle openpilot is asking for. Cars that
   // steer by torque alone leave it at 0; the Rivian branches always fill it in
   double targetSteeringAngleDeg = 0.0;
+  bool _controlAngleSeen = false;
+
+  /// carOutput.actuatorsOutput.steeringAngleDeg: the angle sent to the truck. GV and AP leave carControl's at 0
+  /// and say it here; null on comma branches that do not send it
+  double? sentSteeringAngleDeg;
+
+  /// the angle openpilot is steering to; null when it is not steering by angle, or the comma does not say
+  double? get targetAngle {
+    if (!latActive) return null;
+    if (sentSteeringAngleDeg != null && steeringMode == LateralMode.angle) return sentSteeringAngleDeg;
+    return _controlAngleSeen || targetSteeringAngleDeg != 0 ? targetSteeringAngleDeg : null;
+  }
 
   // selfdriveState
   bool enabled = false;
@@ -648,6 +660,7 @@ class UIState extends ChangeNotifier {
     cruiseOverride = data['cruiseControl']?['override'] == true;
     accelCommand = (data['actuators']?['accel'] as num?)?.toDouble() ?? 0.0;
     targetSteeringAngleDeg = (data['actuators']?['steeringAngleDeg'] as num?)?.toDouble() ?? 0.0;
+    if (targetSteeringAngleDeg != 0) _controlAngleSeen = true;
   }
 
   /// lane_centering_indicator.py: shown while lane centering is on and steering
@@ -672,6 +685,7 @@ class UIState extends ChangeNotifier {
   void applyCarOutput(Map<String, dynamic> data) {
     final out = data['actuatorsOutput'];
     torqueOutput = out is Map ? ((out['torque'] as num?)?.toDouble() ?? 0.0) : 0.0;
+    sentSteeringAngleDeg = out is Map ? (out['steeringAngleDeg'] as num?)?.toDouble() : null;
     if (!angleCapable || !latActive) {
       lateralMode = null;
       return;

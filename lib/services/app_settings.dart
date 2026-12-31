@@ -22,7 +22,7 @@ String speedLimitDisplayLabel(SpeedLimitDisplay d) {
 }
 
 /// which driving display to draw
-enum OnroadLayout { classic, enhanced, detailed }
+enum OnroadLayout { classic, enhanced, detailed, details }
 
 String onroadLayoutLabel(OnroadLayout layout) {
   switch (layout) {
@@ -32,6 +32,8 @@ String onroadLayoutLabel(OnroadLayout layout) {
       return 'Enhanced';
     case OnroadLayout.detailed:
       return 'Detailed';
+    case OnroadLayout.details:
+      return 'Details';
   }
 }
 
@@ -57,6 +59,7 @@ const defaultBottomBars = {
   OnroadLayout.classic: BottomBar.off,
   OnroadLayout.enhanced: BottomBar.torque,
   OnroadLayout.detailed: BottomBar.torque,
+  OnroadLayout.details: BottomBar.off,  // it has none
 };
 
 /// the next choice for a tap on the bottom bar, wrapping round

@@ -75,7 +75,8 @@ OPVIEW_FIELDS: dict[str, dict] = {
   },
   "liveMapDataSP": {"speedLimitAheadValid": True, "speedLimitAhead": True, "speedLimitAheadDistance": True, "roadName": True},
   "carControl": {"latActive": True, "longActive": True, "cruiseControl": {"override": True}, "actuators": {"accel": True, "steeringAngleDeg": True}},
-  "carOutput": {"actuatorsOutput": {"torque": True, "torqueOutputCan": True}},
+  # the angle is the one sent to the truck in angle mode; carControl's is always 0 there
+  "carOutput": {"actuatorsOutput": {"torque": True, "torqueOutputCan": True, "steeringAngleDeg": True}},
   # the lane centering indicator; whole, carControlSP would also carry its list of params
   "carControlSP": {"laneCentering": {
     "active": True, "holding": True, "clipped": True, "singleLine": True, "lineSide": True, "offset": True,

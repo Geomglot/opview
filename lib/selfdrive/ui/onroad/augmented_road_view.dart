@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:opview/common/transformations.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
+import 'package:opview/selfdrive/ui/details/details_view.dart';
 import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/alert_renderer.dart';
@@ -122,7 +123,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
 
   /// a tap at the bottom centre moves the current layout's bottom bar to its next choice
   void _onTapUp(TapUpDetails details, Size screen, AppSettings settings) {
-    if (!inBottomBarTapZone(details.localPosition, screen)) return;
+    if (settings.layout == OnroadLayout.details || !inBottomBarTapZone(details.localPosition, screen)) return;
     settings.setBottomBar(settings.layout, nextBottomBar(settings.bottomBarFor(settings.layout)));
     _showPill(bottomBar: true);
   }
@@ -209,7 +210,16 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
             child: Stack(
             fit: StackFit.expand,
             children: [
-              if (layout == OnroadLayout.detailed)
+              if (layout == OnroadLayout.details)
+                DetailsView(
+                  uiState: widget.uiState,
+                  clockMode: clockMode,
+                  speedLimitDisplay: speedLimitDisplay,
+                  onClockTap: onClockTap,
+                  frameFor: _fullScreenFrame,
+                  videoBuilder: _videoLayer,
+                )
+              else if (layout == OnroadLayout.detailed)
                 DetailedLayout(
                   uiState: widget.uiState,
                   clockMode: clockMode,

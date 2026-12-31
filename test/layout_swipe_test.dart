@@ -11,7 +11,8 @@ void main() {
   test('swipes step through the layouts and stop at the ends', () {
     expect(layoutAfterSwipe(OnroadLayout.classic, towardsNext: true), OnroadLayout.enhanced);
     expect(layoutAfterSwipe(OnroadLayout.enhanced, towardsNext: true), OnroadLayout.detailed);
-    expect(layoutAfterSwipe(OnroadLayout.detailed, towardsNext: true), OnroadLayout.detailed);
+    expect(layoutAfterSwipe(OnroadLayout.detailed, towardsNext: true), OnroadLayout.details);
+    expect(layoutAfterSwipe(OnroadLayout.details, towardsNext: true), OnroadLayout.details);
     expect(layoutAfterSwipe(OnroadLayout.enhanced, towardsNext: false), OnroadLayout.classic);
     expect(layoutAfterSwipe(OnroadLayout.classic, towardsNext: false), OnroadLayout.classic);
   });

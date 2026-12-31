@@ -29,12 +29,16 @@ class PipLayout extends StatelessWidget {
   final FrameTransform Function(double w, double h) frameFor;
   final Widget Function(FrameTransform frame) videoBuilder;
 
+  /// the alert banner; off where the screen around this window shows alerts itself
+  final bool showAlert;
+
   const PipLayout({
     super.key,
     required this.uiState,
     required this.speedLimitDisplay,
     required this.frameFor,
     required this.videoBuilder,
+    this.showAlert = true,
   });
 
   @override
@@ -153,7 +157,7 @@ class PipLayout extends StatelessWidget {
               ),
 
             // alert banner across the bottom, over the lead pill
-            if (st.alertSize != 0 && st.alertText1.isNotEmpty)
+            if (showAlert && st.alertSize != 0 && st.alertText1.isNotEmpty)
               Positioned(
                 key: const ValueKey('pipAlert'),
                 left: border,

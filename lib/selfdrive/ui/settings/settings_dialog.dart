@@ -128,8 +128,8 @@ class _SettingsBody extends StatelessWidget {
                 children: [
                   _label('LAYOUT'),
                   _choices<OnroadLayout>(OnroadLayout.values, settings.layout, onroadLayoutLabel, settings.setLayout),
-                  _label('BOTTOM BAR · ${onroadLayoutLabel(settings.layout).toUpperCase()}'),
-                  _choices<BottomBar>(
+                  if (settings.layout != OnroadLayout.details) _label('BOTTOM BAR · ${onroadLayoutLabel(settings.layout).toUpperCase()}'),
+                  if (settings.layout != OnroadLayout.details) _choices<BottomBar>(
                     BottomBar.values,
                     settings.bottomBarFor(settings.layout),
                     bottomBarLabel,

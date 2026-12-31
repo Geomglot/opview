@@ -177,7 +177,7 @@ void main() {
   group('settings menu', () {
     test('short names, in the order offered', () {
       expect(SpeedLimitDisplay.values.map(speedLimitDisplayLabel).toList(), ['Auto', 'Always', 'Off']);
-      expect(OnroadLayout.values.map(onroadLayoutLabel).toList(), ['Classic', 'Enhanced', 'Detailed']);
+      expect(OnroadLayout.values.map(onroadLayoutLabel).toList(), ['Classic', 'Enhanced', 'Detailed', 'Details']);
     });
 
     Future<AppSettings> open(WidgetTester tester, {String? host, bool manual = false, VoidCallback? onChange}) async {
@@ -314,6 +314,7 @@ void main() {
       (OnroadLayout.classic, 'classicClock'),
       (OnroadLayout.enhanced, 'enhancedClock'),
       (OnroadLayout.detailed, 'detailedClock'),
+      (OnroadLayout.details, 'detailsClock'),
     ]) {
       testWidgets('${onroadLayoutLabel(layout)}: tapping the clock switches 12 and 24 hour time', (tester) async {
         fullHd(tester);

@@ -30,7 +30,7 @@ INT_PARAMS = ("SpeedLimitMode", "SPCruiseSpeedOffset")
 LEGACY_SPEED_PARAMS = ("LegacySpeedControl", "ModelControlsSpeed")
 STOCK_RUNNER = b"2"  # ModelRunnerTypeCache: the stock runner only runs the default models, whatever is picked
 # bump when the decoded format changes, so stale cache files are not reused
-DECODED_VERSION = 6
+DECODED_VERSION = 7
 
 
 def events(path: Path) -> Iterator:
