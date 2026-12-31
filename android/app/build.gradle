@@ -24,10 +24,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = "11"
-    }
-
     defaultConfig {
         // Geomglot's GeoRivView: its own app id, so it installs alongside the original opview
         // (org.dragonpilot.opview) and Gerrylum's OPRivView (com.electricvalentines.oprivview), each with its own key
@@ -63,6 +59,12 @@ android {
         release {
             signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
     }
 }
 
