@@ -66,13 +66,13 @@ class CerealAdapter implements TelemetryAdapter {
 
       if (type == null || data == null) return false;
 
-      return _dispatch(state, type, data);
+      return _dispatch(state, type, data, valid: json['valid'] != false);
     } catch (_) {
       return false;
     }
   }
 
-  bool _dispatch(UIState state, String type, Map<String, dynamic> data) {
+  bool _dispatch(UIState state, String type, Map<String, dynamic> data, {required bool valid}) {
     switch (type) {
       case 'carState':
         state.applyCarState(data);
@@ -133,6 +133,20 @@ class CerealAdapter implements TelemetryAdapter {
         return false;
       case 'driverMonitoringState':
         state.applyDriverMonitoringState(data);
+        return false;
+      // the comma sends these without being asked, for what its own screen draws from them
+      case 'lateralTorqueParameters':
+        state.applyLateralTorqueParameters(data);
+        return false;
+      case 'vehicleParameters':
+        state.applyVehicleParameters(data, valid: valid);
+        return false;
+      case 'gpsLocation':
+      case 'gpsLocationExternal':
+        state.applyGps(data, external: type == 'gpsLocationExternal', valid: valid);
+        return false;
+      case 'driverStateV2':
+        state.applyDriverStateV2(data);
         return false;
       default:
         return false;

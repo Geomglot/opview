@@ -8,6 +8,7 @@
 //   2. EngagementBorder (on top of everything)
 
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
@@ -23,6 +24,8 @@ import 'package:opview/selfdrive/ui/onroad/lane_centering.dart';
 import 'package:opview/selfdrive/ui/onroad/clock_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/comma_badges.dart';
 import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
+import 'package:opview/selfdrive/ui/onroad/developer_ui.dart';
+import 'package:opview/selfdrive/ui/onroad/driver_face.dart';
 import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
 import 'package:opview/selfdrive/ui/settings/settings_dialog.dart';
@@ -212,6 +215,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                       speedLimitDisplay: speedLimitDisplay,
                       bottomBar: settings?.bottomBarFor(OnroadLayout.classic) ?? defaultBottomBars[OnroadLayout.classic]!,
                       alerts: false,
+                      developerFigures: false,
                     ),
                   ),
                 )
@@ -334,7 +338,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   }
 
   /// the comma 3X's screen at [size]: the camera, the path, the readouts and the border. Fills the screen as Classic,
-  /// and is the small camera in Details, where [alerts] is off because Details shows them across the whole screen
+  /// and is the small camera in Details, where [alerts] is off because Details shows them across the whole screen, and
+  /// [developerFigures] because its cards have them
   List<Widget> _commaScreen(
     Size size, {
     required SpeedLimitDisplay speedLimitDisplay,
@@ -342,8 +347,10 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     ClockMode clockMode = ClockMode.off,
     VoidCallback? onClockTap,
     bool alerts = true,
+    bool developerFigures = true,
   }) {
     final st = widget.uiState;
+    final lift = developerFigures && st.developerUiBottom ? developerBarLift : 0.0;
     final scale = size.height / 1080.0;
     final borderSize = uiBorderSize * scale;
     final frame = _getTransform(size.width, size.height);
@@ -353,9 +360,18 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
       _videoLayer(frame),
       ClipRect(
         clipper: _ContentClipper(contentRect),
-        child: CustomPaint(
-          size: size,
-          painter: ModelRendererPainter(state: st, carSpaceTransform: frame.carToScreen, contentRect: contentRect),
+        // its own context: the text style comes from the Scaffold below this widget's
+        child: Builder(
+          builder: (context) => CustomPaint(
+            size: size,
+            painter: ModelRendererPainter(
+              state: st,
+              carSpaceTransform: frame.carToScreen,
+              contentRect: contentRect,
+              asOnComma: true,
+              fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+            ),
+          ),
         ),
       ),
 
@@ -370,9 +386,15 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
               children: [
                 HudRenderer(uiState: st, scale: scale, speedLimitDisplay: speedLimitDisplay),
                 if (clockMode != ClockMode.off) ClockRenderer(mode: clockMode, scale: scale, onTap: onClockTap),
-                ..._classicBottomBar(bottomBar, scale, size),
-                Positioned.fill(child: IgnorePointer(child: CircularAlert(uiState: st, scale: scale))),
-                if (alerts) AlertRenderer(uiState: st, scale: scale),
+                if (developerFigures) Positioned.fill(child: IgnorePointer(child: DeveloperUi(uiState: st, scale: scale))),
+                ..._classicBottomBar(bottomBar, scale, size, lift),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CircularAlert(uiState: st, scale: scale, besideDeveloperUi: developerFigures && st.developerUiRight),
+                  ),
+                ),
+                if (alerts) AlertRenderer(uiState: st, scale: scale, besideDeveloperUi: true),
+                DriverFace(uiState: st, scale: scale, lift: lift),
               ],
             ),
           ),
@@ -430,17 +452,22 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   /// or black placeholder
   /// Classic's bottom bar, inside the border: the torque bar as in Enhanced, or lane centering's
   /// full form at the bottom centre, moved up above a small or mid alert while one is showing
-  List<Widget> _classicBottomBar(BottomBar choice, double scale, Size screen) {
+  List<Widget> _classicBottomBar(BottomBar choice, double scale, Size screen, double lift) {
     final st = widget.uiState;
     switch (shownBottomBar(choice, st)) {
       case BottomBarShown.torque:
-        return [BottomArc(uiState: st, choice: choice, unit: enhancedUnit(screen))];
+        return [
+          Positioned.fill(
+            bottom: lift * scale,
+            child: BottomArc(uiState: st, choice: choice, unit: enhancedUnit(screen)),
+          ),
+        ];
       case BottomBarShown.laneCentering:
         return [
           Positioned(
             left: 0,
             right: 0,
-            bottom: (classicAlertTop(st) + classicLaneCenteringGap) * scale,
+            bottom: (max(classicAlertTop(st), lift) + classicLaneCenteringGap) * scale,
             child: Center(child: LaneCenteringPill(lc: st.laneCentering, isMetric: st.isMetric, scale: scale)),
           ),
         ];

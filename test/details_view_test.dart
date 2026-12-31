@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opview/selfdrive/ui/details/details_view.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
+import 'package:opview/selfdrive/ui/onroad/developer_ui.dart';
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
@@ -12,13 +13,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'golden/mock_ui_state.dart';
 
 void main() {
-  Future<void> show(WidgetTester tester, UIState st, {Size size = const Size(1920, 1080)}) async {
+  Future<void> show(WidgetTester tester, UIState st, {Size size = const Size(1920, 1080), OnroadLayout layout = OnroadLayout.details}) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
-      home: AugmentedRoadView(uiState: st, settings: AppSettings()..layout = OnroadLayout.details),
+      home: AugmentedRoadView(uiState: st, settings: AppSettings()..layout = layout),
     ));
   }
 
@@ -50,6 +51,48 @@ void main() {
     final camera = find.byKey(const ValueKey('detailsCamera'));
     expect(find.descendant(of: camera, matching: find.byType(HudRenderer)), findsOneWidget);
     expect(find.descendant(of: camera, matching: find.byType(PipLayout)), findsNothing);
+  });
+
+  UIState following() => UIState()
+    ..isConnected = true
+    ..applyOpviewParams({'IsMetric': true, 'DevUIInfo': 3})
+    ..applyCarState({'vEgo': 20.0, 'steeringAngleDeg': 2.5})
+    ..applyControlsState({'curvature': 0.002, 'lateralControlState': {'torqueState': {'saturated': false}}})
+    ..applyRadarState({'leadOne': {'present': true, 'dRel': 40.0, 'vRel': -5.0, 'yRel': 0.0}})
+    ..applyLateralTorqueParameters({'valid': true, 'frictionCoefficientFiltered': 0.0712, 'latAccelFactorFiltered': 2.8})
+    ..applyGps({'altitude': 226.3, 'bearingDeg': 45.0}, external: false, valid: true);
+
+  for (final size in const [Size(1920, 1080), Size(1024, 600), Size(2400, 1000), Size(800, 1700)]) {
+    testWidgets('the cards have the developer figures, so the small camera does not, at ${size.width.round()} wide', (tester) async {
+      // openpilot is off: the 3X shows them then too
+      await show(tester, following(), size: size);
+      expect(find.byType(DeveloperUi), findsNothing);
+      final cards = find.byType(DetailsView);
+      for (final figure in ['2.5\u00B0', '\u2013 / 0.80', '0.071', '2.80', 'NE 45\u00B0', '226 m']) {
+        expect(find.descendant(of: cards, matching: find.text(figure)), findsOneWidget, reason: figure);
+      }
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('detailsCard_LEAD')), 200, scrollable: find.byType(Scrollable).last)
+          .catchError((_) {}); // only the upright layout scrolls
+      for (final figure in ['40', '54 km/h']) {
+        expect(find.descendant(of: find.byKey(const ValueKey('detailsCard_LEAD')), matching: find.text(figure)), findsOneWidget, reason: figure);
+      }
+    });
+  }
+
+  testWidgets('a car that steers by angle gets its own figures', (tester) async {
+    await show(tester, following()
+      ..applyCarState({'steeringTorqueEps': -3.25})
+      ..applyCarControl({'latActive': true})
+      ..applyControlsState({'lateralControlState': {'angleState': {'steeringAngleDesiredDeg': 7.5}}}));
+    expect(find.text('Truck torque'), findsOneWidget);
+    expect(find.text('7.5\u00B0'), findsOneWidget);
+    expect(find.text('Friction'), findsNothing);
+  });
+
+  testWidgets('the full screen still shows the developer figures', (tester) async {
+    await show(tester, following(), layout: OnroadLayout.classic);
+    expect(find.byKey(const ValueKey('developerColumn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('developerBar')), findsOneWidget);
   });
 
   testWidgets('names the driving model, and marks the big one', (tester) async {

@@ -118,7 +118,7 @@ def test_listing_groups_segments_in_number_order():
 
 def test_view_is_a_choice_of_the_three_layouts():
   view = next(p for p in PARAMS if p.name == "view")
-  assert view.choices == ("classic", "enhanced", "detailed") and view.default == "classic"
+  assert view.choices == ("classic", "enhanced", "detailed", "details") and view.default == "classic"
 
 
 def test_the_comma_listing_gives_each_drive_a_start_from_its_file_times():

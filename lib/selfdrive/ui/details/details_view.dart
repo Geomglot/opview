@@ -18,6 +18,7 @@ import 'package:opview/selfdrive/ui/onroad/alert_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/clock_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
+import 'package:opview/selfdrive/ui/onroad/developer_ui.dart' show formatBearing;
 import 'package:opview/selfdrive/ui/onroad/exp_button.dart' show angleColor, torqueColor;
 import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/throttled.dart';
@@ -194,6 +195,8 @@ class _Cards extends StatelessWidget {
     final calibrated = st.calStatus == 'calibrated';
     final readings = [
       ('GEAR', formatGear(st.gearShifter), Rv.text),
+      if (st.gpsSeen) ('HEADING', st.gpsBearing == null ? detailedNoValue : formatBearing(st.gpsBearing).replaceFirst(' |', ''), Rv.text),
+      if (st.gpsSeen) ('ALTITUDE', _altitude(), Rv.text),
       ('CPU', seen ? '${st.cpuTempC.round()}°C' : detailedNoValue, Rv.text),
       ('MEM', seen ? '${st.memoryUsagePercent}%' : detailedNoValue, Rv.text),
       ('DISK', seen ? '${(100 - st.freeSpacePercent).round()}%' : detailedNoValue, Rv.text),
@@ -251,6 +254,12 @@ class _Cards extends StatelessWidget {
     );
   }
 
+  String _altitude() {
+    final m = st.gpsAltitude;
+    if (m == null) return detailedNoValue;
+    return st.isMetric ? '${m.round()} m' : '${(m * 3.28084).round()} ft';
+  }
+
   (String, Color) _mode() => switch (st.steeringMode) {
         LateralMode.angle => ('ANGLE', angleColor),
         LateralMode.torque => ('TORQUE', torqueColor),
@@ -276,8 +285,20 @@ class _Cards extends StatelessWidget {
           ],
           [
             ('Driver torque', st.steeringTorque.toStringAsFixed(1), Rv.text),
-            ('Lat accel', on ? formatAccelPair(st.latAccelWant, st.latAccelGot) : detailedNoValue, Rv.text),
+            ('Lat accel', on ? formatAccelPair(st.latAccelWant, st.latAccelGot) : '$detailedNoValue / ${_accel(st.latAccelGot)}', Rv.text),
           ],
+          // the 3X's FRIC. and L.A.F., green once the comma trusts what it has learned; or its E.T. on cars that do not
+          // steer by torque
+          if (st.lateralControlKind == 'angleState' || st.lateralControlKind == 'pidState')
+            [
+              ('Truck torque', st.steeringTorqueEps.abs().toStringAsFixed(1), Rv.text),
+              ('Desired angle', on ? formatSteeringAngle(st.desiredSteerDeg) : detailedNoValue, Rv.text),
+            ]
+          else if (st.torqueParamsSeen || st.torqueParamsByHand)
+            [
+              for (final (label, value) in [('Friction', st.friction.toStringAsFixed(3)), ('Accel factor', st.latAccelFactor.toStringAsFixed(2))])
+                (label, value, st.torqueParamsValid && !st.torqueParamsByHand ? _green : Rv.text),
+            ],
         ];
         final figures = (_figures(large) + Rv.s8) * k + (pairs.length + (centering.isEmpty ? 0 : 1)) * _rowH;
         final scaleRoom = (Rv.s8 + Rv.label.fontSize! + Rv.s4 + _plot) * k;
@@ -384,7 +405,7 @@ class _Cards extends StatelessWidget {
       });
 
   Widget _lead() => _fitted((h) {
-        final lead = enhancedShowsLead(st.status) ? st.activeLead : null;
+        final lead = st.activeLead; // whether or not openpilot is on, as in the 3X's developer figures
         double numOf(Map<String, dynamic> m, String k) => (m[k] as num?)?.toDouble() ?? 0.0;
         final large = _large(h);
         final dRel = lead == null ? 0.0 : numOf(lead, 'dRel'), vRel = lead == null ? 0.0 : numOf(lead, 'vRel');

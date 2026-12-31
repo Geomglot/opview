@@ -49,3 +49,13 @@ def test_the_driving_models_come_from_the_settings_in_the_log():
   assert "ModelName" not in opview_params({**picked, "ModelRunnerTypeCache": b"2"})
   assert "ModelName" not in opview_params({})
   assert "ModelName" not in opview_params({"ModelManager_ActiveBundle": b"not json"})
+
+
+def test_what_the_3x_is_set_to_draw_comes_from_the_log():
+  out = opview_params({"DevUIInfo": b"3", "ChevronInfo": b"4", "RainbowMode": b"1", "GpsBadgeSpeedAccMax": b"15"})
+  assert (out["DevUIInfo"], out["ChevronInfo"], out["RainbowMode"], out["RocketFuel"]) == (3, 4, True, False)
+  assert "TorqueOverrideFriction" not in out
+  by_hand = {"EnforceTorqueControl": b"1", "CustomTorqueParams": b"1", "TorqueParamsOverrideEnabled": b"1",
+             "TorqueParamsOverrideFriction": b"0.1", "TorqueParamsOverrideLatAccelFactor": b"2.5"}
+  out = opview_params(by_hand)
+  assert (out["TorqueOverrideFriction"], out["TorqueOverrideLatAccelFactor"]) == (0.1, 2.5)

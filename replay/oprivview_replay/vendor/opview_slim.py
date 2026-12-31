@@ -28,6 +28,9 @@ _DM = {
   "isActiveMode": True, "faceDetected": True, "awarenessStatus": True,
 }
 
+_GPS = {"speed": True, "speedAccuracy": True, "altitude": True, "bearingDeg": True, "bearingAccuracyDeg": True,
+        "horizontalAccuracy": True}
+
 OPVIEW_FIELDS: dict[str, dict] = {
   "carState": {
     "vEgo": True, "vEgoCluster": True, "vCruiseCluster": True, "aEgo": True,
@@ -44,7 +47,7 @@ OPVIEW_FIELDS: dict[str, dict] = {
   "controlsState": {
     # curvatures, typically 0.0001 to 0.01 1/m: three places made the angle-steering torque bar move in coarse steps
     "curvature": 6, "desiredCurvature": 6, "vCruiseDEPRECATED": True,
-    "lateralControlState": {UNION: {"saturated": True}},
+    "lateralControlState": {UNION: {"saturated": True, "steeringAngleDesiredDeg": True}},
   },
   "radarState": {"leadOne": _LEAD, "leadTwo": _LEAD},
   "longitudinalPlan": {"allowThrottle": True},
@@ -88,6 +91,10 @@ OPVIEW_FIELDS: dict[str, dict] = {
   "driverMonitoringState": _DM,
   # the Blendful center line, with modelV2's laneLineStds
   "modelDataV2SP": {"blendfulTrust": True, "blendfulLeftProb": True, "blendfulRightProb": True, "blendfulLaneWidth": True},
+  "lateralTorqueParameters": {"valid": True, "latAccelFactorFiltered": True, "frictionCoefficientFiltered": True},
+  "vehicleParameters": {"roll": 5},
+  "gpsLocation": _GPS, "gpsLocationExternal": _GPS,
+  "driverStateV2": {"leftDriverData": {"faceOrientation": True}, "rightDriverData": {"faceOrientation": True}},
 }
 
 # messages per second per service. modelV2 drives opview's redraw and is never thinned; anything not listed is
@@ -103,6 +110,7 @@ OPVIEW_RATES_HZ: dict[str, float] = {
   # slow-changing
   "liveMapDataSP": 2., "deviceState": 2., "extrinsicsCalibration": 2., "liveCalibration": 2.,
   "narrowRoadCameraState": 1., "roadCameraState": 1.,
+  "vehicleParameters": 10., "driverStateV2": 10., "lateralTorqueParameters": 1., "gpsLocation": 2., "gpsLocationExternal": 2.,
 }
 
 

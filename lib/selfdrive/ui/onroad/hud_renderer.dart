@@ -68,13 +68,14 @@ class HudRenderer extends StatelessWidget {
         _headerGradient(),
         if (uiState.isCruiseAvailable) _setSpeedBox(),
         if (uiState.adjustedSpeed case final speed?) _adjustedSpeedBox(speed),
-        _currentSpeed(),
+        if (!uiState.hideSpeed) _currentSpeed(),
         ExpButton(uiState: uiState, scale: scale),
         // sunnypilot extras (sunnypilot/onroad/hud_renderer.py render order)
         RoadNameRenderer(uiState: uiState, scale: scale),
         Positioned.fill(child: SpeedLimitRenderer(uiState: uiState, scale: scale, display: speedLimitDisplay)),
         Positioned.fill(child: SmartCruiseBadges(uiState: uiState, scale: scale)),
         Positioned.fill(child: TurnSignalRenderer(uiState: uiState, scale: scale)),
+        if (uiState.accelerationBar) Positioned.fill(child: CustomPaint(painter: AccelerationBarPainter(uiState.accelerationBarValue, scale))),
       ],
     );
   }
@@ -179,15 +180,24 @@ class HudRenderer extends StatelessWidget {
           top: (150 - _fontCurrentSpeed / 2) * scale,
           left: 0,
           right: 0,
-          child: Text(speedText,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: HudColors.white,
-              fontSize: _fontCurrentSpeed * scale,
-              fontWeight: FontWeight.bold,
-              height: 1.0,
+          child: Row(children: [
+            const Expanded(child: SizedBox.shrink()),
+            Text(speedText,
+              style: TextStyle(
+                color: HudColors.white,
+                fontSize: _fontCurrentSpeed * scale,
+                fontWeight: FontWeight.bold,
+                height: 1.0,
+              ),
             ),
-          ),
+            // beside the number, which stays centred
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SpeedSourceBadge(source: uiState.gpsBadge.source, scale: scale),
+              ),
+            ),
+          ]),
         ),
         Positioned(
           top: (260 - _fontSpeedUnit / 2) * scale,

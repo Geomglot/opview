@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:opview/common/app_clock.dart';
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/speed_limit_renderer.dart';
+import 'package:opview/selfdrive/ui/onroad/speed_source.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 
 const badgeGreen = Color(0xFF00FF00);
@@ -180,10 +181,14 @@ class CircularAlert extends StatelessWidget {
   final UIState uiState;
   final double scale;
 
-  const CircularAlert({super.key, required this.uiState, required this.scale});
+  /// the developer figures are down the right side
+  final bool besideDeveloperUi;
+
+  const CircularAlert({super.key, required this.uiState, required this.scale, this.besideDeveloperUi = false});
 
   static const _radius = 250.0;
-  static const _fromRight = 440.0;
+  /// its centre, further in beside the developer figures
+  double get _fromRight => besideDeveloperUi ? 520 : 440;
 
   @override
   Widget build(BuildContext context) {
@@ -251,4 +256,60 @@ class CircularAlert extends StatelessWidget {
       );
     });
   }
+}
+
+/// GPS in green when the speed shown agrees with GPS, WHEEL when it does not, or outlined when there is no GPS speed
+/// (sunnypilot speed_renderer.py)
+class SpeedSourceBadge extends StatelessWidget {
+  final SpeedSource source;
+  final double scale;
+
+  const SpeedSourceBadge({super.key, required this.source, required this.scale});
+
+  static const _grey = Color(0xFFA6A6A6);
+
+  @override
+  Widget build(BuildContext context) {
+    if (source == SpeedSource.none) return const SizedBox.shrink();
+    final outlined = source == SpeedSource.wheelNoGps;
+    return Container(
+      key: const ValueKey('speedSource'),
+      margin: EdgeInsets.only(left: 16 * scale),
+      padding: EdgeInsets.symmetric(horizontal: 14 * scale, vertical: 6 * scale),
+      decoration: BoxDecoration(
+        color: outlined ? null : (source == SpeedSource.gps ? badgeGreen : _grey),
+        border: outlined ? Border.all(color: _grey, width: 2 * scale) : null,
+        borderRadius: BorderRadius.circular(10 * scale),
+      ),
+      child: Text(
+        source == SpeedSource.gps ? 'GPS' : 'WHEEL',
+        style: TextStyle(color: outlined ? _grey : Colors.black, fontSize: 30 * scale, fontWeight: FontWeight.bold, height: 1.24),
+      ),
+    );
+  }
+}
+
+/// the acceleration bar at the left edge: green up from the middle speeding up, red down from it slowing (rocket_fuel.py)
+class AccelerationBarPainter extends CustomPainter {
+  final double accel;  // m/s^2, smoothed
+  final double scale;
+
+  const AccelerationBarPainter(this.accel, this.scale);
+
+  /// the bar's share of half the screen's height: nothing under about 0.12 m/s^2, and never past 0.85
+  static double extent(double accel) => accel == 0 ? 0 : max(0.0, 0.85 - 0.1 / accel.abs());
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = extent(accel) * size.height / 2;
+    if (h <= 0) return;
+    final mid = size.height / 2;
+    canvas.drawRect(
+      Rect.fromLTWH(0, accel > 0 ? mid - h : mid, 28 * scale, h),
+      Paint()..color = accel > 0 ? const Color(0xC800F500) : const Color(0xC8F50000),
+    );
+  }
+
+  @override
+  bool shouldRepaint(AccelerationBarPainter old) => old.accel != accel || old.scale != scale;
 }

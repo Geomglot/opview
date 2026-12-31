@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:opview/common/app_clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:opview/selfdrive/ui/onroad/lane_centering.dart';
+import 'package:opview/selfdrive/ui/onroad/speed_source.dart';
 
 // -- constants --
 
@@ -67,6 +68,8 @@ class UIState extends ChangeNotifier {
   double aEgo = 0.0;
   double steeringRateDeg = 0.0;
   double steeringTorque = 0.0;   // driver torque, in the car's own CAN units
+  double steeringTorqueEps = 0.0;  // what the truck's steering motor reports
+  bool steeringPressed = false;  // the driver is turning the wheel
   bool gasPressed = false;
   bool brakePressed = false;
   String gearShifter = '';
@@ -108,9 +111,54 @@ class UIState extends ChangeNotifier {
   double desiredCurvature = 0.0;
   String lateralControlKind = '';  // which lateralControlState is set, e.g. 'torqueState'
   bool lateralSaturated = false;
+  double desiredSteerDeg = 0.0;  // angleState / pidState steeringAngleDesiredDeg
 
   // carOutput.actuatorsOutput.torque, -1..1
   double torqueOutput = 0.0;
+
+  // what the comma 3X's own screen is set to draw (opviewParams); all off on branches that do not say
+  bool hideSpeed = false;        // HideVEgoUI
+  int developerUi = 0;           // DevUIInfo: 0 off, 1 along the bottom, 2 down the right, 3 both
+  int chevronInfo = 0;           // ChevronInfo: under the lead car, 0 off, 1 distance, 2 speed, 3 time gap, 4 all
+  bool accelerationBar = false;  // RocketFuel
+  bool rainbowPath = false;      // RainbowMode
+  bool get developerUiBottom => developerUi == 1 || developerUi == 3;
+  bool get developerUiRight => developerUi == 2 || developerUi == 3;
+
+  /// the acceleration bar's value: aEgo smoothed as on the comma
+  double accelerationBarValue = 0.0;
+
+  /// how far the lead figures have faded in, 0..1
+  double leadFiguresFade = 0.0;
+
+  /// half the width the path is drawn at, metres: narrow while openpilot is not steering
+  double pathHalfWidth = 0.9;
+
+  // lateralTorqueParameters: the learned steering values, or the ones set by hand
+  bool torqueParamsSeen = false;
+  bool torqueParamsValid = false;
+  double _learnedFriction = 0.0, _learnedLatAccelFactor = 0.0;
+  double? _handFriction, _handLatAccelFactor;
+  bool get torqueParamsByHand => _handFriction != null && _handLatAccelFactor != null;
+  double get friction => torqueParamsByHand ? _handFriction! : _learnedFriction;
+  double get latAccelFactor => torqueParamsByHand ? _handLatAccelFactor! : _learnedLatAccelFactor;
+
+  /// vehicleParameters.roll: the road's sideways tilt, radians
+  double roadRoll = 0.0;
+
+  // gpsLocation / gpsLocationExternal, whichever the comma has; null without a valid one
+  double? gpsAltitude;
+  double? gpsBearing;
+  bool gpsSeen = false;
+  bool _externalGps = false;
+  final gpsBadge = SpeedSourceTracker();
+
+  // driverStateV2: which way the driver's face points, as the 3X's face icon shows it (driver_state.py)
+  bool driverFaceSeen = false;
+  bool driverOnRight = false;
+  double driverFaceFade = 0.0;  // 0 while the camera watches the driver, 0.5 while it does not
+  List<double> driverPose = [0, 0, 0];
+  List<double> driverPoseChange = [0, 0, 0];
 
   // driverMonitoringState
   /// connected, but no telemetry for a moment: the overlay is showing old data
@@ -370,6 +418,9 @@ class UIState extends ChangeNotifier {
     gasPressed = data['gasPressed'] as bool? ?? false;
     brakePressed = data['brakePressed'] as bool? ?? false;
     gearShifter = data['gearShifter'] as String? ?? '';
+    steeringTorqueEps = (data['steeringTorqueEps'] as num?)?.toDouble() ?? 0.0;
+    steeringPressed = data['steeringPressed'] as bool? ?? false;
+    gpsBadge.update(shown: _shownSpeedMs, wheelSpeed: trueVEgoUI, now: appNow());
     final cruise = data['cruiseState'];
     cruiseEnabled = cruise is Map && cruise['enabled'] == true;
     stoppedSince = data['standstill'] == true ? stoppedSince ?? appNow() : null;
@@ -401,6 +452,7 @@ class UIState extends ChangeNotifier {
     lateralControlKind = (lat is Map && lat.isNotEmpty) ? '${lat.keys.first}' : '';
     final latState = (lat is Map && lat.isNotEmpty) ? lat.values.first : null;
     lateralSaturated = latState is Map && latState['saturated'] == true;
+    desiredSteerDeg = latState is Map ? (latState['steeringAngleDesiredDeg'] as num?)?.toDouble() ?? 0.0 : 0.0;
     // no notify — picked up on next modelV2
   }
 
@@ -443,6 +495,13 @@ class UIState extends ChangeNotifier {
     // branches without Experimental mode no longer say whether throttle is allowed; their path is never grey
     final target = allowThrottle || openpilotLongitudinal != null ? 1.0 : 0.0;
     throttleBlend = throttleBlend + k * (target - throttleBlend);
+
+    accelerationBarValue += (aEgo - accelerationBarValue) / 5;
+    leadFiguresFade = isLeadPresent(leadOne) || isLeadPresent(leadTwo)
+        ? math.min(1.0, leadFiguresFade + 0.1)
+        : math.max(0.0, leadFiguresFade - 0.05);
+    // first-order filter, tau 0.1 s at 20 Hz; the branches that narrow the path are the ones without Experimental mode
+    pathHalfWidth += (openpilotLongitudinal == null || lateralActive ? 0.9 - pathHalfWidth : 0.4 - pathHalfWidth) / 3;
 
     _recordHistory();
     _notify();  // data-driven: render on modelV2 arrival
@@ -550,6 +609,14 @@ class UIState extends ChangeNotifier {
     bigModelName = data['BigModelName'] as String? ?? '';
     slaPaused = data['SpeedLimitAssistPaused'] as bool? ?? false;
     stoppedTimer = data['StandstillTimer'] as bool? ?? false;
+    hideSpeed = data['HideVEgoUI'] as bool? ?? false;
+    developerUi = (data['DevUIInfo'] as num?)?.toInt() ?? 0;
+    chevronInfo = (data['ChevronInfo'] as num?)?.toInt() ?? 0;
+    accelerationBar = data['RocketFuel'] as bool? ?? false;
+    rainbowPath = data['RainbowMode'] as bool? ?? false;
+    gpsBadge.applyParams(data);
+    _handFriction = (data['TorqueOverrideFriction'] as num?)?.toDouble();
+    _handLatAccelFactor = (data['TorqueOverrideLatAccelFactor'] as num?)?.toDouble();
     // car make and flags (carParams is only published every ~50 s)
     brand = data['CarBrand'] as String? ?? brand;
     carFlags = (data['CarFlags'] as num?)?.toInt() ?? carFlags;
@@ -619,6 +686,48 @@ class UIState extends ChangeNotifier {
   }
 
   /// mici driver_state.py get_driver_data + _update_state
+  void applyLateralTorqueParameters(Map<String, dynamic> data) {
+    torqueParamsSeen = true;
+    torqueParamsValid = data['valid'] == true;
+    _learnedFriction = (data['frictionCoefficientFiltered'] as num?)?.toDouble() ?? 0.0;
+    _learnedLatAccelFactor = (data['latAccelFactorFiltered'] as num?)?.toDouble() ?? 0.0;
+  }
+
+  /// [valid]: the message's own flag, as the comma's screen checks it
+  void applyVehicleParameters(Map<String, dynamic> data, {required bool valid}) {
+    roadRoll = valid ? (data['roll'] as num?)?.toDouble() ?? 0.0 : 0.0;
+  }
+
+  /// [external]: from the better receiver some commas have, which wins over the other
+  void applyGps(Map<String, dynamic> data, {required bool external, required bool valid}) {
+    if (!external && _externalGps) return;
+    if (external) _externalGps = valid;
+    gpsSeen = valid;
+    if (!valid) {
+      gpsAltitude = gpsBearing = null;
+      return;
+    }
+    double of(String key) => (data[key] as num?)?.toDouble() ?? 0.0;
+    // the external receiver says how sure it is; 0 there means no position
+    gpsAltitude = external && of('horizontalAccuracy') == 0 ? null : of('altitude');
+    gpsBearing = of('bearingAccuracyDeg') == 180 ? null : of('bearingDeg');
+    gpsBadge.applyGps(speed: of('speed'), speedAccuracy: of('speedAccuracy'), now: appNow());
+  }
+
+  void applyDriverStateV2(Map<String, dynamic> data) {
+    final face = (data[driverOnRight ? 'rightDriverData' : 'leftDriverData'] as Map?)?['faceOrientation'];
+    if (face is! List || face.length < 3) return;
+    driverFaceSeen = true;
+    driverFaceFade = (driverFaceFade + 0.2 * ((dmActive ? 0.0 : 0.5) - driverFaceFade)).clamp(0.0, 1.0).toDouble();
+    const up = [0.9, 0.4, 0.4], down = [0.7, 0.4, 0.4];
+    for (var i = 0; i < 3; i++) {
+      final v = (face[i] as num?)?.toDouble() ?? 0.0;
+      final scaled = v * (v < 0 ? down[i] : up[i]);
+      driverPoseChange[i] = (driverPose[i] - scaled).abs();
+      driverPose[i] = 0.8 * scaled + 0.2 * driverPose[i];
+    }
+  }
+
   void applyDriverMonitoringState(Map<String, dynamic> data) {
     dmSeen = true;
     var pitch = 0.0, yaw = 0.0;
@@ -643,6 +752,7 @@ class UIState extends ChangeNotifier {
 
     // the device adds 6 degrees of upward pitch and undoes the yaw sign flip
     final isRhd = data['isRHD'] as bool? ?? false;
+    driverOnRight = isRhd;
     pitch += 6 * math.pi / 180;
     yaw *= isRhd ? 1 : -1;
     final target = math.atan2(pitch * 2, yaw) * 180 / math.pi;
@@ -766,7 +876,9 @@ class UIState extends ChangeNotifier {
   /// display speed in current unit (km/h or mph); sunnypilot speed_renderer.py:
   /// the dash speed unless "Always Display True Speed" is on, then the wheel speed,
   /// less the learned over-read when live speed correction is on
-  double get displaySpeed {
+  double get displaySpeed => math.max(0.0, _shownSpeedMs * (isMetric ? msToKph : msToMph));
+
+  double get _shownSpeedMs {
     double v;
     if (vEgoClusterSeen && !trueVEgoUI) {
       v = vEgoCluster;
@@ -775,10 +887,12 @@ class UIState extends ChangeNotifier {
     } else {
       v = vEgo;
     }
-    final conv = isMetric ? msToKph : msToMph;
-    final s = v * conv;
-    return s > 0 ? s : 0;
+    return math.max(0.0, v);
   }
+
+  /// openpilot is steering, going by MADS where the car has it (ui_state.py lateral_active)
+  bool get lateralActive =>
+      madsSeen && madsAvailable ? madsEnabled && madsState != 'paused' : status == UIStatus.engaged || status == UIStatus.latOnly;
 
   /// raw cruise speed in kph (before unit conversion)
   double get _rawSetSpeed => vCruiseCluster != 0.0 ? vCruiseCluster : vCruiseDEPRECATED;
@@ -827,9 +941,10 @@ class UIState extends ChangeNotifier {
   }
 
   /// sideways acceleration openpilot wants and what the car is doing, m/s^2, from
-  /// controlsState's curvatures; the same in angle and torque mode
-  double get latAccelWant => desiredCurvature * vEgo * vEgo;
-  double get latAccelGot => curvature * vEgo * vEgo;
+  /// controlsState's curvatures, less what the road's tilt gives, as the 3X's developer figures count it;
+  /// the same in angle and torque mode
+  double get latAccelWant => desiredCurvature * vEgo * vEgo - roadRoll * 9.81;
+  double get latAccelGot => curvature * vEgo * vEgo - roadRoll * 9.81;
 
   /// samples kept for the Detailed layout's traces: ten seconds at the model rate
   static const historyLength = 200;

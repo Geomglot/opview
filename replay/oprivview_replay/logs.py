@@ -21,16 +21,22 @@ SERVICES = (
   "longitudinalPlan", "deviceState", "narrowRoadCameraState", "roadCameraState", "longitudinalPlanSP", "liveMapDataSP",
   "carControl", "carOutput", "selfdriveStateSP", "onroadEvents", "driverMonitoringState", "carControlSP",
   "modelDataV2SP",
+  # the comma sends these without being asked (OPVIEW_EXTRA_SERVICES in its opview_slim.py)
+  "lateralTorqueParameters", "vehicleParameters", "gpsLocation", "gpsLocationExternal", "driverStateV2",
 )
 _ENCODE_IDX = ("narrowRoadEncodeIdx", "roadEncodeIdx")
 BOOL_PARAMS = ("IsMetric", "RoadNameToggle", "RivianForceTorqueSteer", "TrueVEgoUI", "SPLiveSpeedCorrectionEnabled",
-               "ShowTurnSignals", "BlindSpot", "LaneCenteringEnabled", "SpeedLimitAssistPaused", "StandstillTimer")
-INT_PARAMS = ("SpeedLimitMode", "SPCruiseSpeedOffset")
+               "ShowTurnSignals", "BlindSpot", "LaneCenteringEnabled", "SpeedLimitAssistPaused", "StandstillTimer",
+               "HideVEgoUI", "RocketFuel", "RainbowMode", "GpsBadgeEnabled")
+INT_PARAMS = ("SpeedLimitMode", "SPCruiseSpeedOffset", "DevUIInfo", "ChevronInfo", "GpsBadgeSpeedAccMax", "GpsBadgeMatchTol",
+              "GpsBadgeDebounce", "GpsBadgeGpsHold")
+# friction and lateral acceleration factor set by hand, when all of these are on
+TORQUE_OVERRIDE_PARAMS = ("EnforceTorqueControl", "CustomTorqueParams", "TorqueParamsOverrideEnabled")
 # the speed setting's param on branches that send longitudinalPlanSP.modelSpeedOff (earlier "Model Controls Speed")
 LEGACY_SPEED_PARAMS = ("LegacySpeedControl", "ModelControlsSpeed")
 STOCK_RUNNER = b"2"  # ModelRunnerTypeCache: the stock runner only runs the default models, whatever is picked
 # bump when the decoded format changes, so stale cache files are not reused
-DECODED_VERSION = 7
+DECODED_VERSION = 8
 
 
 def events(path: Path) -> Iterator:
@@ -73,6 +79,13 @@ def opview_params(entries: dict[str, bytes]) -> dict:
       out[key] = int(entries.get(key, b"0"))
     except ValueError:
       out[key] = 0
+  if all(entries.get(key) == b"1" for key in TORQUE_OVERRIDE_PARAMS):
+    for name, key in (("TorqueOverrideFriction", "TorqueParamsOverrideFriction"),
+                      ("TorqueOverrideLatAccelFactor", "TorqueParamsOverrideLatAccelFactor")):
+      try:
+        out[name] = float(entries.get(key, b""))
+      except ValueError:
+        pass
   return out
 
 

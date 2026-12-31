@@ -42,16 +42,23 @@ const _alertColors = {
 /// how far above the bottom of the content a small or mid alert reaches, in comma 3X pixels;
 /// 0 with no alert, or a full alert (which covers the screen)
 double classicAlertTop(UIState st) {
-  if (st.alertSize == _sizeSmall) return _alertHeightSmall - _alertMargin;
   if (st.alertSize == _sizeNone || st.alertSize == _sizeFull) return 0;
-  return _alertHeightMid - _alertMargin;
+  return (st.alertSize == _sizeSmall ? _alertHeightSmall : _alertHeightMid) - _alertMargin + _raised(st);
 }
+
+/// a small or mid alert moves up and gets narrower beside the developer figures (alert_renderer.py _get_alert_rect,
+/// which has these two the other way round from what is on the screen)
+double _raised(UIState st) => st.developerUi >= 2 ? 40 : 0;
+double _narrowed(UIState st) => st.developerUi == 1 || st.developerUi == 3 ? 230 : 0;
 
 class AlertRenderer extends StatelessWidget {
   final UIState uiState;
   final double scale;
 
-  const AlertRenderer({super.key, required this.uiState, required this.scale});
+  /// on the comma's own screen: make room for its developer figures
+  final bool besideDeveloperUi;
+
+  const AlertRenderer({super.key, required this.uiState, required this.scale, this.besideDeveloperUi = false});
 
   @override
   Widget build(BuildContext context) {
@@ -68,8 +75,8 @@ class AlertRenderer extends StatelessWidget {
 
     return Positioned(
       left: m,
-      right: m,
-      bottom: m,
+      right: m + (besideDeveloperUi ? _narrowed(uiState) * scale : 0),
+      bottom: m + (besideDeveloperUi ? _raised(uiState) * scale : 0),
       height: h - 2 * m,
       child: Container(
         decoration: BoxDecoration(

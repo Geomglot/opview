@@ -8,6 +8,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:opview/common/app_clock.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/common/transformations.dart';
 
@@ -85,6 +86,25 @@ List<double> blendfulCenter(UIState st) {
   ];
 }
 
+/// what the 3X writes under a lead car, as "Chevron info" on the comma is set
+List<String> leadFigureLines(UIState st, double dRel, double vRel) {
+  bool on(int which) => st.chevronInfo == which || st.chevronInfo == 4;
+  final gap = dRel > 0 && st.vEgo > 0 ? dRel / st.vEgo : 0.0;
+  return [
+    if (on(1)) '${(max(0.0, dRel) * (st.isMetric ? 1 : 3.28084)).toStringAsFixed(0)} ${st.isMetric ? 'm' : 'ft'}',
+    if (on(2)) '${max(0.0, (vRel + st.vEgo) * st.speedConv).toStringAsFixed(0)} ${st.isMetric ? 'km/h' : 'mph'}',
+    if (on(3)) gap > 0 && gap < 200 ? '${gap.toStringAsFixed(1)} s' : '---',
+  ];
+}
+
+/// the rainbow path's colours from the bottom of the screen up; they run along it at 50 degrees of hue a second
+(List<Color>, List<double>) rainbowGradient(DateTime now) {
+  const segments = 8;
+  final turned = now.millisecondsSinceEpoch / 1000 * 50 % 360;
+  final stops = [for (var i = 0; i < segments; i++) i / (segments - 1)];
+  return ([for (final p in stops) HSLColor.fromAHSL(0.8 * (1 - 0.3 * p), (turned + p * 360) % 360, 0.9, 0.6).toColor()], stops);
+}
+
 // -- data classes --
 
 class LeadVehicle {
@@ -129,6 +149,13 @@ class ModelRendererPainter extends CustomPainter {
 
   /// with [leadReticle]: draw the distance tags (picture-in-picture leaves them to its lead pill)
   final bool leadTags;
+
+  /// follow the comma's own display settings: the narrow path while not steering, the rainbow path, and the figures
+  /// under the lead cars
+  final bool asOnComma;
+
+  /// the app's text font: a TextPainter has no DefaultTextStyle
+  final String? fontFamily;
   final int _version;
 
   ModelRendererPainter({
@@ -144,6 +171,8 @@ class ModelRendererPainter extends CustomPainter {
     this.pathFadeStop = 0.5,
     this.secondLeadColor,
     this.leadTags = true,
+    this.asOnComma = false,
+    this.fontFamily,
   }) : _version = state.version;
 
   // working data — rebuilt each paint
@@ -191,7 +220,7 @@ class ModelRendererPainter extends CustomPainter {
     final pathMaxIdx = _getPathLengthIdx(pathX, maxDist);
     final pathPoly = _mapLineToPolygon(
       pathX, state.pathY, state.pathZ,
-      0.9, _pathOffsetZ, pathMaxIdx, maxDist, allowInvert: false,
+      asOnComma ? state.pathHalfWidth : 0.9, _pathOffsetZ, pathMaxIdx, maxDist, allowInvert: false,
     );
 
     // draw everything
@@ -234,6 +263,12 @@ class ModelRendererPainter extends CustomPainter {
   /// draw path: gradient from bottom to top
   void _drawPath(Canvas canvas, List<Offset> pathPoly) {
     if (pathPoly.isEmpty) return;
+
+    if (asOnComma && state.rainbowPath && state.lateralActive) {
+      final (colors, stops) = rainbowGradient(appNow());
+      _drawGradientPolygon(canvas, pathPoly, colors, stops, span: contentRect);
+      return;
+    }
 
     if (state.pathShowsAcceleration) {
       _drawExperimentalPath(canvas, pathPoly);
@@ -357,6 +392,46 @@ class ModelRendererPainter extends CustomPainter {
 
       final lv = _buildLeadVehicle(dRel, vRel, point);
       _drawLeadTriangles(canvas, lv);
+      if (!asOnComma || state.chevronInfo == 0 || state.leadFiguresFade == 0) continue;
+      // the second lead's only when it is a different car
+      final one = _activeLead(state.leadOne);
+      if (identical(lead, state.leadTwo) && one != null && (_leadNum(one, 'dRel') - dRel).abs() <= 3.0) continue;
+      _drawLeadFigures(canvas, lv, dRel, vRel);
+    }
+  }
+
+  /// distance, speed and time gap under the lead's marker, or over it where there is no room (chevron_metrics.py)
+  void _drawLeadFigures(Canvas canvas, LeadVehicle lv, double dRel, double vRel) {
+    final lines = leadFigureLines(state, dRel, vRel);
+    final s = contentRect.height / (1080 - 2 * uiBorderSize);
+    final margin = 20 * s, lineHeight = 50 * s;
+    final at = lv.chevron[1];
+    final size = lv.chevron[0].dy - at.dy;
+    final total = lines.length * lineHeight;
+    var top = at.dy + size + 15 * s;
+    if (top + total > contentRect.height - margin) {
+      top = max(margin, min(at.dy, contentRect.height - margin) - 15 * s - total);
+    }
+    for (final line in lines) {
+      if (top + lineHeight > contentRect.height - margin) break;
+      final text = TextPainter(
+        text: TextSpan(
+          text: line,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: state.leadFiguresFade),
+            fontSize: 40 * s,
+            fontWeight: FontWeight.w600,
+            fontFamily: fontFamily,
+            height: 1.24,
+            shadows: [Shadow(color: Colors.black.withValues(alpha: 0.78 * state.leadFiguresFade), offset: Offset(2 * s, 2 * s))],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = (at.dx - text.width / 2).clamp(margin, max(margin, contentRect.width - text.width - margin)).toDouble();
+      text.paint(canvas, Offset(x, top));
+      text.dispose();
+      top += lineHeight;
     }
   }
 
@@ -651,5 +726,5 @@ class ModelRendererPainter extends CustomPainter {
   bool shouldRepaint(ModelRendererPainter oldDelegate) =>
     oldDelegate._version != _version || !identical(oldDelegate.carSpaceTransform, carSpaceTransform) ||
     oldDelegate.showLeads != showLeads || oldDelegate.secondLeadColor != secondLeadColor ||
-    oldDelegate.leadTags != leadTags;
+    oldDelegate.leadTags != leadTags || oldDelegate.asOnComma != asOnComma;
 }
