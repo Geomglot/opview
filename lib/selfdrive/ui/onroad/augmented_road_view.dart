@@ -147,16 +147,6 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         final screenW = constraints.maxWidth;
         final screenH = constraints.maxHeight;
         final scale = screenH / 1080.0;
-        final borderSize = uiBorderSize * scale;
-
-        // recompute transform only when inputs change
-        final frame = _getTransform(screenW, screenH);
-
-        // content rect (inside border)
-        final contentRect = Rect.fromLTWH(
-          borderSize, borderSize,
-          screenW - 2 * borderSize, screenH - 2 * borderSize,
-        );
 
         final settings = widget.settings;
         final clockMode = settings?.clockMode ?? ClockMode.h12;
@@ -214,10 +204,16 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                 DetailsView(
                   uiState: widget.uiState,
                   clockMode: clockMode,
-                  speedLimitDisplay: speedLimitDisplay,
                   onClockTap: onClockTap,
-                  frameFor: _fullScreenFrame,
-                  videoBuilder: _videoLayer,
+                  cameraBuilder: (size) => Stack(
+                    fit: StackFit.expand,
+                    children: _commaScreen(
+                      size,
+                      speedLimitDisplay: speedLimitDisplay,
+                      bottomBar: settings?.bottomBarFor(OnroadLayout.classic) ?? defaultBottomBars[OnroadLayout.classic]!,
+                      alerts: false,
+                    ),
+                  ),
                 )
               else if (layout == OnroadLayout.detailed)
                 DetailedLayout(
@@ -241,52 +237,14 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   frameFor: _fullScreenFrame,
                   videoBuilder: _videoLayer,
                 )
-              else ...[
-              // layer 0 + 1a: video + model overlay
-              _videoLayer(frame),
-              ClipRect(
-                clipper: _ContentClipper(contentRect),
-                child: CustomPaint(
-                  size: Size(screenW, screenH),
-                  painter: ModelRendererPainter(
-                    state: widget.uiState,
-                    carSpaceTransform: frame.carToScreen,
-                    contentRect: contentRect,
-                  ),
+              else
+                ..._commaScreen(
+                  Size(screenW, screenH),
+                  speedLimitDisplay: speedLimitDisplay,
+                  bottomBar: bottomBar,
+                  clockMode: clockMode,
+                  onClockTap: onClockTap,
                 ),
-              ),
-
-              // layer 1b: HUD + alerts — always visible
-              // RepaintBoundary isolates widget rebuilds from the video/model layer
-              Padding(
-                padding: EdgeInsets.all(borderSize),
-                child: RepaintBoundary(
-                  child: ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        HudRenderer(uiState: widget.uiState, scale: scale, speedLimitDisplay: speedLimitDisplay),
-                        if (clockMode != ClockMode.off) ClockRenderer(mode: clockMode, scale: scale, onTap: onClockTap),
-                        ..._classicBottomBar(bottomBar, scale, Size(screenW, screenH)),
-                        Positioned.fill(child: IgnorePointer(child: CircularAlert(uiState: widget.uiState, scale: scale))),
-                        AlertRenderer(uiState: widget.uiState, scale: scale),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // layer 2: engagement border, always visible; drawn only, so taps reach the clock below
-              IgnorePointer(
-                child: CustomPaint(
-                  size: Size(screenW, screenH),
-                  painter: _EngagementBorderPainter(
-                    status: widget.uiState.status,
-                    borderSize: borderSize,
-                  ),
-                ),
-              ),
-              ],
 
               // connected, but the telemetry has stopped: the overlay is old until it
               // comes back or the session is rebuilt (connection_manager.dart)
@@ -373,6 +331,59 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         );
       }),
     );
+  }
+
+  /// the comma 3X's screen at [size]: the camera, the path, the readouts and the border. Fills the screen as Classic,
+  /// and is the small camera in Details, where [alerts] is off because Details shows them across the whole screen
+  List<Widget> _commaScreen(
+    Size size, {
+    required SpeedLimitDisplay speedLimitDisplay,
+    required BottomBar bottomBar,
+    ClockMode clockMode = ClockMode.off,
+    VoidCallback? onClockTap,
+    bool alerts = true,
+  }) {
+    final st = widget.uiState;
+    final scale = size.height / 1080.0;
+    final borderSize = uiBorderSize * scale;
+    final frame = _getTransform(size.width, size.height);
+    final contentRect = (Offset.zero & size).deflate(borderSize);
+    return [
+      // layer 0 + 1a: video + model overlay
+      _videoLayer(frame),
+      ClipRect(
+        clipper: _ContentClipper(contentRect),
+        child: CustomPaint(
+          size: size,
+          painter: ModelRendererPainter(state: st, carSpaceTransform: frame.carToScreen, contentRect: contentRect),
+        ),
+      ),
+
+      // layer 1b: HUD + alerts, always visible
+      // RepaintBoundary isolates widget rebuilds from the video/model layer
+      Padding(
+        padding: EdgeInsets.all(borderSize),
+        child: RepaintBoundary(
+          child: ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                HudRenderer(uiState: st, scale: scale, speedLimitDisplay: speedLimitDisplay),
+                if (clockMode != ClockMode.off) ClockRenderer(mode: clockMode, scale: scale, onTap: onClockTap),
+                ..._classicBottomBar(bottomBar, scale, size),
+                Positioned.fill(child: IgnorePointer(child: CircularAlert(uiState: st, scale: scale))),
+                if (alerts) AlertRenderer(uiState: st, scale: scale),
+              ],
+            ),
+          ),
+        ),
+      ),
+
+      // layer 2: engagement border, always visible; drawn only, so taps reach the clock below
+      IgnorePointer(
+        child: CustomPaint(size: size, painter: _EngagementBorderPainter(status: st.status, borderSize: borderSize)),
+      ),
+    ];
   }
 
   /// the settings menu, with the comma's address and a way to change it

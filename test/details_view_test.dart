@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opview/selfdrive/ui/details/details_view.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
+import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
+import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,7 +29,7 @@ void main() {
       await show(tester, createMockUIState(), size: size);
       expect(tester.takeException(), isNull);
       final camera = tester.getSize(find.byKey(const ValueKey('detailsCamera')));
-      expect(camera.width / camera.height, closeTo(16 / 9, 0.02));
+      expect(camera.width / camera.height, closeTo(2, 0.02));
       expect(camera.width * camera.height, lessThan(0.3 * size.width * size.height));
       expect(find.byKey(const ValueKey('detailsCard_STEERING')), findsOneWidget);
     });
@@ -41,6 +43,13 @@ void main() {
     expect(find.byKey(const ValueKey('detailsTrace_LAT ACCEL · 10 s')), findsOneWidget);
     expect(find.byKey(const ValueKey('detailsTrace_ACCEL · 10 s')), findsOneWidget);
     expect(find.byKey(const ValueKey('detailsGapBar')), findsOneWidget);
+  });
+
+  testWidgets('the small camera is the 3X screen, not the floating window', (tester) async {
+    await show(tester, createMockUIState());
+    final camera = find.byKey(const ValueKey('detailsCamera'));
+    expect(find.descendant(of: camera, matching: find.byType(HudRenderer)), findsOneWidget);
+    expect(find.descendant(of: camera, matching: find.byType(PipLayout)), findsNothing);
   });
 
   testWidgets('names the driving model, and marks the big one', (tester) async {
@@ -62,7 +71,6 @@ void main() {
   testWidgets('an alert covers the whole width, not only the small camera, and shows once', (tester) async {
     await show(tester, createMockUIState(alertText1: 'TAKE CONTROL', alertText2: 'now', alertSize: 2, alertStatus: 2));
     expect(find.text('TAKE CONTROL'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pipAlert')), findsNothing);
     expect(tester.getCenter(find.text('TAKE CONTROL')).dx, closeTo(960, 2));
   });
 

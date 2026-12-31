@@ -1,6 +1,6 @@
-// Details view: the camera in a small window, with everything the comma sends in cards around it
+// Details view: the comma 3X's screen in a small window, with everything the comma sends in cards around it
 //
-//   row 1: STEERING (wide)                          | camera window (PipLayout)
+//   row 1: STEERING (wide)                          | the comma 3X's screen, small
 //   row 2: LONGITUDINAL | LEAD | DRIVER & ROAD
 //   strip: the driving model in use, the road, and the comma's health
 //
@@ -16,16 +16,13 @@ import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/details/rv.dart';
 import 'package:opview/selfdrive/ui/onroad/alert_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/clock_renderer.dart';
-import 'package:opview/selfdrive/ui/onroad/comma_badges.dart';
 import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/exp_button.dart' show angleColor, torqueColor;
 import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
-import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/throttled.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
-import 'package:opview/common/transformations.dart';
 
 // what a card's parts take, in tokens (times k): its padding and title row over the body, a _kv row (its text, s4
 // above and below, its line), and the least a chart or a scale is drawn in
@@ -90,9 +87,9 @@ const detailsGapScale = 3.0;     // s at the right end of the bar
 class DetailsView extends StatelessWidget {
   final UIState uiState;
   final ClockMode clockMode;
-  final SpeedLimitDisplay speedLimitDisplay;
-  final FrameTransform Function(double w, double h) frameFor;
-  final Widget Function(FrameTransform frame) videoBuilder;
+
+  /// the comma 3X's screen, drawn at a given size
+  final Widget Function(Size size) cameraBuilder;
 
   /// a tap on the clock: switches between 12 and 24 hour time
   final VoidCallback? onClockTap;
@@ -101,9 +98,7 @@ class DetailsView extends StatelessWidget {
     super.key,
     required this.uiState,
     required this.clockMode,
-    this.speedLimitDisplay = SpeedLimitDisplay.auto,
-    required this.frameFor,
-    required this.videoBuilder,
+    required this.cameraBuilder,
     this.onClockTap,
   });
 
@@ -114,10 +109,7 @@ class DetailsView extends StatelessWidget {
       final k = detailsScale(size);
       // the path on the camera keeps up with the comma; only the cards are slowed to about 5 a second
       final camera = LayoutBuilder(
-        builder: (context, c) => ListenableBuilder(listenable: uiState, builder: (context, _) => Stack(fit: StackFit.expand, children: [
-          PipLayout(uiState: uiState, speedLimitDisplay: speedLimitDisplay, frameFor: frameFor, videoBuilder: videoBuilder, showAlert: false),
-          IgnorePointer(child: CircularAlert(uiState: uiState, scale: c.maxHeight / 1080)),
-        ])),
+        builder: (context, c) => ListenableBuilder(listenable: uiState, builder: (context, _) => cameraBuilder(c.biggest)),
       );
       return ColoredBox(
         key: const ValueKey('detailsView'),
@@ -166,7 +158,7 @@ class _Cards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const aspect = 16 / 9;
+    const aspect = 2.0; // the comma 3X's screen, 2160 x 1080
     final window = Center(
       child: AspectRatio(
         aspectRatio: aspect,
