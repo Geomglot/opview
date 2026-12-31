@@ -38,3 +38,14 @@ def test_a_branch_without_experimental_mode_says_whether_openpilot_controls_long
   assert opview_params({})["OpenpilotLongitudinalControl"] is False
   # older branches keep the Experimental mode rule, so the key is left out as an older comma leaves it out live
   assert "OpenpilotLongitudinalControl" not in opview_params({"CarParamsPersistent": saved, "ExperimentalMode": b"0"})
+
+
+def test_the_driving_models_come_from_the_settings_in_the_log():
+  picked = {"ModelManager_ActiveBundle": b'{"displayName": "Small One"}',
+            "ModelManager_ActiveBundleChestnut": b'{"displayName": "Big One"}'}
+  out = opview_params(picked)
+  assert (out["ModelName"], out["BigModelName"]) == ("Small One", "Big One")
+  # the stock runner drives with the branch's default, which the log does not name
+  assert "ModelName" not in opview_params({**picked, "ModelRunnerTypeCache": b"2"})
+  assert "ModelName" not in opview_params({})
+  assert "ModelName" not in opview_params({"ModelManager_ActiveBundle": b"not json"})

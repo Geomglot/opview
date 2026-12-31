@@ -241,6 +241,17 @@ class UIState extends ChangeNotifier {
     return since != null && now.difference(since) < roadAlertHold ? _roadAlert : null;
   }
 
+  // the driving models: the comma's own, and the big one on a chestnut, phone or Jetson; modelV2.big says which is driving
+  String smallModelName = '';
+  String bigModelName = '';
+  bool bigModelDriving = false;
+
+  /// the model driving now, or '' from a comma that does not say
+  String get drivingModelName {
+    if (!bigModelDriving) return smallModelName;
+    return bigModelName.isEmpty ? 'Big model' : bigModelName;
+  }
+
   // opviewParams: Speed Limit Assist paused by a tap on the comma's sign, and the comma's stopped timer setting
   bool slaPaused = false;
   bool stoppedTimer = false;
@@ -394,6 +405,7 @@ class UIState extends ChangeNotifier {
     }
     _fillDoublesFixed(laneLineProbs, data['laneLineProbs'], 4);
     _fillDoubles(laneLineStds, data['laneLineStds']);
+    bigModelDriving = data['big'] == true;
 
     final edges = data['roadEdges'] as List? ?? [];
     for (int i = 0; i < 2 && i < edges.length; i++) {
@@ -522,6 +534,8 @@ class UIState extends ChangeNotifier {
     showTurnSignals = data['ShowTurnSignals'] as bool? ?? false;
     showBlindSpot = data['BlindSpot'] as bool? ?? false;
     laneCenteringEnabled = data['LaneCenteringEnabled'] as bool? ?? false;
+    smallModelName = data['ModelName'] as String? ?? '';
+    bigModelName = data['BigModelName'] as String? ?? '';
     slaPaused = data['SpeedLimitAssistPaused'] as bool? ?? false;
     stoppedTimer = data['StandstillTimer'] as bool? ?? false;
     // car make and flags (carParams is only published every ~50 s)

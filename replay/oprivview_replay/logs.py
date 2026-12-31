@@ -28,8 +28,9 @@ BOOL_PARAMS = ("IsMetric", "RoadNameToggle", "RivianForceTorqueSteer", "TrueVEgo
 INT_PARAMS = ("SpeedLimitMode", "SPCruiseSpeedOffset")
 # the speed setting's param on branches that send longitudinalPlanSP.modelSpeedOff (earlier "Model Controls Speed")
 LEGACY_SPEED_PARAMS = ("LegacySpeedControl", "ModelControlsSpeed")
+STOCK_RUNNER = b"2"  # ModelRunnerTypeCache: the stock runner only runs the default models, whatever is picked
 # bump when the decoded format changes, so stale cache files are not reused
-DECODED_VERSION = 5
+DECODED_VERSION = 6
 
 
 def events(path: Path) -> Iterator:
@@ -57,6 +58,14 @@ def opview_params(entries: dict[str, bytes]) -> dict:
   if "ExperimentalMode" not in entries:
     # a branch without Experimental mode, whose screen picks the camera by this instead (camera.py)
     out["OpenpilotLongitudinalControl"] = long
+  # the driving models picked on the comma. With nothing picked it runs its branch's default, which the log does not name
+  for name, key in (("ModelName", "ModelManager_ActiveBundle"), ("BigModelName", "ModelManager_ActiveBundleChestnut")):
+    try:
+      bundle = json.loads(entries.get(key) or b"{}")
+    except ValueError:
+      bundle = {}
+    if isinstance(bundle, dict) and bundle.get("displayName") and entries.get("ModelRunnerTypeCache") != STOCK_RUNNER:
+      out[name] = str(bundle["displayName"])
   for key in BOOL_PARAMS:
     out[key] = entries.get(key, b"0") == b"1"
   for key in INT_PARAMS:
