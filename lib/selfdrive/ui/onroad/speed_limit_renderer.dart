@@ -7,6 +7,7 @@
 import 'dart:math';
 import 'package:opview/common/app_clock.dart';
 import 'package:flutter/material.dart';
+import 'package:opview/selfdrive/ui/onroad/comma_badges.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 
 // -- constants (speed_limit.py, hud_renderer.py UI_CONFIG) --
@@ -118,6 +119,10 @@ class SpeedLimitRenderer extends StatelessWidget {
     final preActive = st.speedLimitAssistState == 'preActive';
     final alpha = preActiveAlpha(preActive, appNow());
     final arrow = preActive ? preActiveArrow(st) : null;
+    final ahead = preActive ? null : _aheadText(st);
+    // the round km/h sign is a little taller than the mph one
+    final signBottom = st.isMetric ? signRect.center.dy + (signRect.width + 18) / 2 : signRect.bottom;
+    final badgeTop = (ahead == null ? signBottom : signRect.bottom + 10 + 160) + 16;
 
     return Stack(
       children: [
@@ -129,11 +134,26 @@ class SpeedLimitRenderer extends StatelessWidget {
               scale: scale,
               vienna: st.isMetric,
               alpha: alpha,
-              ahead: preActive ? null : _aheadText(st),
+              ahead: ahead,
               fontFamily: DefaultTextStyle.of(context).style.fontFamily,
             ),
           ),
         ),
+        // the mode, not whether it is slowing the truck now: that is the ADJUSTED box under MAX
+        if (st.speedLimitMode == speedLimitModeAssist)
+          Positioned(
+            left: (signRect.center.dx - 150) * scale,
+            width: 300 * scale,
+            top: badgeTop * scale,
+            child: Center(
+              child: CommaBadge(
+                key: const ValueKey('slaBadge'),
+                text: st.slaPaused ? 'SLA OFF' : 'SLA',
+                color: st.slaPaused ? badgeAmber : badgeGreen,
+                scale: scale,
+              ),
+            ),
+          ),
         if (arrow != null)
           Positioned(
             left: (signRect.right + 12 * 1.4) * scale,

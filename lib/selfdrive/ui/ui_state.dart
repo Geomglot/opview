@@ -27,6 +27,7 @@ enum UIStatus { disengaged, engaged, override_, latOnly, longOnly }
 /// SpeedLimitMode param: 0 off, 1 information, 2 warning, 3 assist
 const speedLimitModeOff = 0;
 const speedLimitModeWarning = 2;
+const speedLimitModeAssist = 3;
 
 /// opendbc RivianFlags.ANGLE_HARNESS
 const rivianAngleHarnessFlag = 2;
@@ -40,6 +41,9 @@ const defaultMaxLatAccel = 3.0;
 
 /// how the wheel icon is tinted while MADS steers an angle-capable Rivian
 enum LateralMode { angle, torque }
+
+/// longitudinalPlanSP.e2eAlerts, shown in a circle for a moment
+enum RoadAlert { greenLight, leadDeparting }
 
 /// the app's speed limit setting: auto shows it once the comma has sent a limit
 /// this drive, always shows it (dashes without data), off never shows it
@@ -214,6 +218,54 @@ class UIState extends ChangeNotifier {
   /// null where the branch does not send it
   double? accelerationLift;
 
+  /// Speed Limit Assist is holding the speed, to [slaTarget] (m/s); [speedSource] is what the planner is following
+  bool slaActive = false;
+  double slaTarget = 0.0;
+  String speedSource = '';
+
+  /// smart cruise slowing for curves: turned on, and slowing the truck now
+  bool visionCurveOn = false;
+  bool visionCurveActive = false;
+  bool mapCurveOn = false;
+  bool mapCurveActive = false;
+  bool curveOn = false;
+  bool curveActive = false;
+
+  /// the light turned green or the car ahead left: the comma says so once, and shows it for [roadAlertHold]
+  RoadAlert? _roadAlert;
+  DateTime? _roadAlertSince;
+  static const roadAlertHold = Duration(seconds: 3);
+
+  RoadAlert? roadAlertAt(DateTime now) {
+    final since = _roadAlertSince;
+    return since != null && now.difference(since) < roadAlertHold ? _roadAlert : null;
+  }
+
+  // opviewParams: Speed Limit Assist paused by a tap on the comma's sign, and the comma's stopped timer setting
+  bool slaPaused = false;
+  bool stoppedTimer = false;
+
+  /// carState.standstill: since when
+  DateTime? stoppedSince;
+
+  /// how long the truck has been stopped, while the comma's stopped timer is turned on
+  Duration? stoppedFor(DateTime now) {
+    final since = stoppedSince;
+    return stoppedTimer && since != null ? now.difference(since) : null;
+  }
+
+  /// carControl.cruiseControl.override: the driver's foot has taken over the speed
+  bool cruiseOverride = false;
+
+  // modelDataV2SP + modelV2.laneLineStds: Blendful's centre line
+  // the values are the last ones with any trust, so the line can fade out where it was
+  double blendfulTrust = 0.0;
+  double blendfulFade = 0.0;        // 0..1
+  double blendfulLeftProb = 0.0;
+  double blendfulRightProb = 0.0;
+  double blendfulLaneWidth = 0.0;
+  List<double> laneLineStds = [];
+
   /// a speed limit has arrived at some point since connecting
   bool speedLimitSeen = false;
 
@@ -297,6 +349,7 @@ class UIState extends ChangeNotifier {
     gearShifter = data['gearShifter'] as String? ?? '';
     final cruise = data['cruiseState'];
     cruiseEnabled = cruise is Map && cruise['enabled'] == true;
+    stoppedSince = data['standstill'] == true ? stoppedSince ?? appNow() : null;
     // no notify — picked up on next modelV2
   }
 
@@ -340,6 +393,7 @@ class UIState extends ChangeNotifier {
       _fillDoubles(laneLineZ[i], lanes[i]['z']);
     }
     _fillDoublesFixed(laneLineProbs, data['laneLineProbs'], 4);
+    _fillDoubles(laneLineStds, data['laneLineStds']);
 
     final edges = data['roadEdges'] as List? ?? [];
     for (int i = 0; i < 2 && i < edges.length; i++) {
@@ -362,7 +416,8 @@ class UIState extends ChangeNotifier {
 
     // smooth throttle blend: first-order filter (tau=0.25s at ~20Hz → k≈0.167)
     const k = 0.167; // dt / (tau + dt) = 0.05 / (0.25 + 0.05)
-    final target = allowThrottle ? 1.0 : 0.0;
+    // branches without Experimental mode no longer say whether throttle is allowed; their path is never grey
+    final target = allowThrottle || openpilotLongitudinal != null ? 1.0 : 0.0;
     throttleBlend = throttleBlend + k * (target - throttleBlend);
 
     _recordHistory();
@@ -467,6 +522,8 @@ class UIState extends ChangeNotifier {
     showTurnSignals = data['ShowTurnSignals'] as bool? ?? false;
     showBlindSpot = data['BlindSpot'] as bool? ?? false;
     laneCenteringEnabled = data['LaneCenteringEnabled'] as bool? ?? false;
+    slaPaused = data['SpeedLimitAssistPaused'] as bool? ?? false;
+    stoppedTimer = data['StandstillTimer'] as bool? ?? false;
     // car make and flags (carParams is only published every ~50 s)
     brand = data['CarBrand'] as String? ?? brand;
     carFlags = (data['CarFlags'] as num?)?.toInt() ?? carFlags;
@@ -486,11 +543,40 @@ class UIState extends ChangeNotifier {
     speedLimitFinalLast = (resolver['speedLimitFinalLast'] as num?)?.toDouble() ?? 0.0;
     speedLimitSource = resolver['source'] as String? ?? 'none';
     speedLimitAssistState = assist['state'] as String? ?? 'disabled';
+    slaActive = assist['active'] as bool? ?? false;
+    slaTarget = (assist['vTarget'] as num?)?.toDouble() ?? 0.0;
+    speedSource = data['longitudinalPlanSource'] as String? ?? '';
+    final smart = data['smartCruiseControl'];
+    bool flag(String part, String name) => smart is Map && smart[part] is Map && smart[part][name] == true;
+    visionCurveOn = flag('vision', 'enabled');
+    visionCurveActive = flag('vision', 'active');
+    mapCurveOn = flag('map', 'enabled');
+    mapCurveActive = flag('map', 'active');
+    curveOn = flag('curve', 'enabled');
+    curveActive = flag('curve', 'active') || flag('curve', 'governorActive');
+    final alerts = data['e2eAlerts'];
+    if (alerts is Map && (alerts['greenLightAlert'] == true || alerts['leadDepartAlert'] == true)) {
+      _roadAlert = alerts['greenLightAlert'] == true ? RoadAlert.greenLight : RoadAlert.leadDeparting;
+      _roadAlertSince = appNow();
+    }
     modelSpeedOff = data['modelSpeedOff'] as bool? ?? false;
     hasLegacySpeedSetting = data.containsKey('modelSpeedOff');
     accelerationLift = (data['accelerationControlBoostRequested'] as num?)?.toDouble();
     if ((speedLimitValid && speedLimit > 0) || (speedLimitLastValid && speedLimitLast > 0)) speedLimitSeen = true;
     // no notify — picked up on next modelV2
+  }
+
+  /// blendful.py: the line fades in and out as Blendful starts and stops trusting the lane lines
+  void applyModelDataV2SP(Map<String, dynamic> data) {
+    final trust = (data['blendfulTrust'] as num?)?.toDouble() ?? 0.0;
+    // first-order filter, tau 0.3 s at 20 Hz
+    blendfulFade += 0.143 * ((trust > 0 ? 1.0 : 0.0) - blendfulFade);
+    if (trust <= 0) return;  // keep the last values for the fade out
+    blendfulTrust = trust;
+    blendfulLeftProb = (data['blendfulLeftProb'] as num?)?.toDouble() ?? 0.0;
+    blendfulRightProb = (data['blendfulRightProb'] as num?)?.toDouble() ?? 0.0;
+    blendfulLaneWidth = (data['blendfulLaneWidth'] as num?)?.toDouble() ?? 0.0;
+    // no notify; picked up on next modelV2
   }
 
   void applyLiveMapDataSP(Map<String, dynamic> data) {
@@ -545,6 +631,7 @@ class UIState extends ChangeNotifier {
   void applyCarControl(Map<String, dynamic> data) {
     latActive = data['latActive'] as bool? ?? false;
     longActive = data['longActive'] as bool? ?? false;
+    cruiseOverride = data['cruiseControl']?['override'] == true;
     accelCommand = (data['actuators']?['accel'] as num?)?.toDouble() ?? 0.0;
     targetSteeringAngleDeg = (data['actuators']?['steeringAngleDeg'] as num?)?.toDouble() ?? 0.0;
   }
@@ -564,12 +651,13 @@ class UIState extends ChangeNotifier {
   /// lane centering is on and its data is arriving, whether or not it is steering now
   bool get laneCenteringAvailable => laneCenteringSeen && paramsSeen && laneCenteringEnabled;
 
+  bool get angleCapable => brand == 'rivian' && (carFlags & rivianAngleHarnessFlag) != 0;
+
   /// lateral_mode.py: on an angle-capable Rivian while MADS steers, the car sends no CAN
   /// torque when it steers on its angle channel
   void applyCarOutput(Map<String, dynamic> data) {
     final out = data['actuatorsOutput'];
     torqueOutput = out is Map ? ((out['torque'] as num?)?.toDouble() ?? 0.0) : 0.0;
-    final angleCapable = brand == 'rivian' && (carFlags & rivianAngleHarnessFlag) != 0;
     if (!angleCapable || !latActive) {
       lateralMode = null;
       return;
@@ -676,6 +764,20 @@ class UIState extends ChangeNotifier {
     if (!isCruiseSet) return s;
     return isMetric ? s : s * kmToMile;
   }
+
+  /// the speed Speed Limit Assist holds the truck to, in the current unit, while that is not the set speed: below it,
+  /// or above it while the limit is what the planner follows (hud_renderer.py _draw_adjusted_speed); null otherwise
+  double? get adjustedSpeed {
+    if (!isCruiseSet || !slaActive) return null;
+    final v = slaTarget * speedConv;
+    final below = v > 0 && v < setSpeed - 0.5;
+    final above = v > setSpeed + 0.5 && speedSource == 'speedLimitAssist';
+    return below || above ? v : null;
+  }
+
+  /// the path is coloured by the speed change the model plans (green speeding up, orange slowing), as on the comma:
+  /// whenever openpilot controls the speed on branches without Experimental mode, else in that mode
+  bool get pathShowsAcceleration => openpilotLongitudinal ?? experimentalMode;
 
   /// is cruise available (not -1)
   bool get isCruiseAvailable => _rawSetSpeed != -1;

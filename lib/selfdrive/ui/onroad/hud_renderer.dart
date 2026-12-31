@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
+import 'package:opview/selfdrive/ui/onroad/comma_badges.dart';
 import 'package:opview/selfdrive/ui/onroad/exp_button.dart';
 import 'package:opview/selfdrive/ui/onroad/road_name_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/speed_limit_renderer.dart';
@@ -66,11 +67,13 @@ class HudRenderer extends StatelessWidget {
       children: [
         _headerGradient(),
         if (uiState.isCruiseAvailable) _setSpeedBox(),
+        if (uiState.adjustedSpeed case final speed?) _adjustedSpeedBox(speed),
         _currentSpeed(),
         ExpButton(uiState: uiState, scale: scale),
         // sunnypilot extras (sunnypilot/onroad/hud_renderer.py render order)
         RoadNameRenderer(uiState: uiState, scale: scale),
         Positioned.fill(child: SpeedLimitRenderer(uiState: uiState, scale: scale, display: speedLimitDisplay)),
+        Positioned.fill(child: SmartCruiseBadges(uiState: uiState, scale: scale)),
         Positioned.fill(child: TurnSignalRenderer(uiState: uiState, scale: scale)),
       ],
     );
@@ -93,11 +96,19 @@ class HudRenderer extends StatelessWidget {
     );
   }
 
+  double get _setSpeedWidth => uiState.isMetric ? _setSpeedWidthMetric : _setSpeedWidthImperial;
+  double get _setSpeedLeft => 60.0 + (_setSpeedWidthImperial - _setSpeedWidth) / 2;
+
+  Widget _adjustedSpeedBox(double speed) {
+    return Positioned(
+      left: _setSpeedLeft * scale,
+      top: (45 + _setSpeedHeight + AdjustedSpeedBox.gap) * scale,
+      child: AdjustedSpeedBox(speed: speed, driverOverride: uiState.cruiseOverride, width: _setSpeedWidth, scale: scale),
+    );
+  }
+
   /// MAX speed box: rounded rect with border, "MAX" + speed value
   Widget _setSpeedBox() {
-    final setSpeedWidth = uiState.isMetric ? _setSpeedWidthMetric : _setSpeedWidthImperial;
-    final xOffset = 60.0 * scale + (_setSpeedWidthImperial - setSpeedWidth) / 2 * scale;
-
     // colors depend on engagement status
     Color maxColor = HudColors.grey;
     Color speedColor = HudColors.darkGrey;
@@ -110,15 +121,20 @@ class HudRenderer extends StatelessWidget {
         case UIStatus.latOnly:
         case UIStatus.longOnly: break; // grey, as on the device
       }
+      // Speed Limit Assist is holding the speed: green, or grey while the driver overrides
+      if (uiState.slaActive) {
+        maxColor = uiState.cruiseOverride ? HudColors.override_ : HudColors.engaged;
+        speedColor = uiState.cruiseOverride ? HudColors.override_ : badgeGreen;
+      }
     }
 
     final speedText = uiState.isCruiseSet ? '${uiState.setSpeed.round()}' : '\u2013';
 
     return Positioned(
-      left: xOffset,
+      left: _setSpeedLeft * scale,
       top: 45 * scale,
       child: Container(
-        width: setSpeedWidth * scale,
+        width: _setSpeedWidth * scale,
         height: _setSpeedHeight * scale,
         decoration: BoxDecoration(
           color: HudColors.blackTranslucent,

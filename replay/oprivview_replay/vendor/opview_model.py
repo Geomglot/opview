@@ -14,6 +14,7 @@ def opview_model(m) -> dict[str, Any]:
     "position": _xyz(m.position),
     "laneLines": [_xyz(line) for line in m.laneLines],
     "laneLineProbs": [round(p, 3) for p in m.laneLineProbs],
+    "laneLineStds": [round(sd, 3) for sd in m.laneLineStds],
     "roadEdges": [_xyz(edge) for edge in m.roadEdges],
     "roadEdgeStds": [round(sd, 3) for sd in m.roadEdgeStds],
     "acceleration": {"x": [round(a, 3) for a in m.acceleration.x]},

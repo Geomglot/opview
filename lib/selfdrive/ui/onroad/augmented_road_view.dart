@@ -20,6 +20,7 @@ import 'package:opview/selfdrive/ui/onroad/alert_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/bottom_bar.dart';
 import 'package:opview/selfdrive/ui/onroad/lane_centering.dart';
 import 'package:opview/selfdrive/ui/onroad/clock_renderer.dart';
+import 'package:opview/selfdrive/ui/onroad/comma_badges.dart';
 import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
@@ -257,6 +258,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                         HudRenderer(uiState: widget.uiState, scale: scale, speedLimitDisplay: speedLimitDisplay),
                         if (clockMode != ClockMode.off) ClockRenderer(mode: clockMode, scale: scale, onTap: onClockTap),
                         ..._classicBottomBar(bottomBar, scale, Size(screenW, screenH)),
+                        Positioned.fill(child: IgnorePointer(child: CircularAlert(uiState: widget.uiState, scale: scale))),
                         AlertRenderer(uiState: widget.uiState, scale: scale),
                       ],
                     ),

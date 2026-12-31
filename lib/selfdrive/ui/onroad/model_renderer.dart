@@ -63,6 +63,28 @@ const noThrottleColors = [
 const _leadGlowColor = Color.fromARGB(255, 218, 202, 37);
 const _leadChevronBase = Color.fromARGB(255, 201, 34, 49);
 
+// Blendful's centre line (sunnypilot/onroad/blendful.py)
+const blendfulColor = Color(0xFF00C8FF);
+const _blendfulMinWidth = 2.8, _blendfulMaxWidth = 4.5;  // lane width it believes, metres
+
+/// where Blendful puts the lane's centre at each point of the inner lane lines, weighing each line by how sure of it the
+/// model is; empty when it has nothing to go on
+List<double> blendfulCenter(UIState st) {
+  final left = st.laneLineY[1], right = st.laneLineY[2];
+  final pl = st.blendfulLeftProb, pr = st.blendfulRightProb;
+  if (pl + pr <= 0 || left.isEmpty || left.length != right.length || st.laneLineStds.length < 3) return const [];
+  final varL = pow(st.laneLineStds[1], 2) / max(pl, 1e-4);
+  final varR = pow(st.laneLineStds[2], 2) / max(pr, 1e-4);
+  if (varL + varR <= 0) return const [];
+  return [
+    for (var i = 0; i < left.length; i++)
+      () {
+        final half = (pl * pr > 0.5 ? (right[i] - left[i]).clamp(_blendfulMinWidth, _blendfulMaxWidth) : st.blendfulLaneWidth) / 2;
+        return (varR * (left[i] + half) + varL * (right[i] - half)) / (varL + varR);
+      }(),
+  ];
+}
+
 // -- data classes --
 
 class LeadVehicle {
@@ -147,6 +169,7 @@ class ModelRendererPainter extends CustomPainter {
     final pathX = state.pathX;
     var maxDist = pathX.last.clamp(minDrawDistance, maxPathDistance);
     final maxIdx = _getPathLengthIdx(state.laneLineX[0], maxDist);
+    final laneMaxDist = maxDist;
 
     // project lane lines
     final laneLinePolys = List.generate(4, (i) => _mapLineToPolygon(
@@ -176,7 +199,16 @@ class ModelRendererPainter extends CustomPainter {
     _drawRoadEdges(canvas, roadEdgePolys);
     _drawPath(canvas, pathPoly);
     if (pathEdgeLines && state.status != UIStatus.disengaged) _drawPathEdges(canvas, pathPoly);
+    _drawBlendful(canvas, maxIdx, laneMaxDist);
     _drawLeadIndicators(canvas, pathX);
+  }
+
+  void _drawBlendful(Canvas canvas, int maxIdx, double maxDist) {
+    if (!state.latActive || state.blendfulFade < 0.01 || state.blendfulTrust <= 0.05) return;
+    final center = blendfulCenter(state);
+    if (center.isEmpty) return;
+    final line = _mapLineToPolygon(state.laneLineX[1], center, state.laneLineZ[1], 0.15, 0.0, maxIdx, maxDist);
+    _drawPolygon(canvas, line, blendfulColor.withValues(alpha: state.blendfulTrust.clamp(0.2, 1.0) * state.blendfulFade));
   }
 
   // -- drawing --
@@ -203,7 +235,7 @@ class ModelRendererPainter extends CustomPainter {
   void _drawPath(Canvas canvas, List<Offset> pathPoly) {
     if (pathPoly.isEmpty) return;
 
-    if (state.experimentalMode) {
+    if (state.pathShowsAcceleration) {
       _drawExperimentalPath(canvas, pathPoly);
       return;
     }
@@ -281,7 +313,7 @@ class ModelRendererPainter extends CustomPainter {
     }
 
     if (_expColors.length > 1) {
-      _drawGradientPolygon(canvas, pathPoly, _expColors, _expStops);
+      _drawGradientPolygon(canvas, pathPoly, _expColors, _expStops, span: contentRect);
     } else {
       _drawPolygon(canvas, pathPoly, const Color.fromARGB(30, 255, 255, 255));
     }
@@ -549,8 +581,8 @@ class ModelRendererPainter extends CustomPainter {
     canvas.drawPath(path, Paint()..color = color);
   }
 
-  /// draw polygon with vertical gradient
-  void _drawGradientPolygon(Canvas canvas, List<Offset> points, List<Color> colors, List<double> stops) {
+  /// draw polygon with vertical gradient, over the polygon's own height or that of [span]
+  void _drawGradientPolygon(Canvas canvas, List<Offset> points, List<Color> colors, List<double> stops, {Rect? span}) {
     if (points.length < 3) return;
 
     final path = ui.Path()..addPolygon(points, true);
@@ -563,8 +595,8 @@ class ModelRendererPainter extends CustomPainter {
     }
 
     final shader = ui.Gradient.linear(
-      Offset(0, maxY),  // bottom (gradient start = 0.0)
-      Offset(0, minY),  // top (gradient end = 1.0)
+      Offset(0, span?.bottom ?? maxY),  // bottom (gradient start = 0.0)
+      Offset(0, span?.top ?? minY),  // top (gradient end = 1.0)
       colors,
       stops,
     );

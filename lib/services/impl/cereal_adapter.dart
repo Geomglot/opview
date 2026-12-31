@@ -110,6 +110,9 @@ class CerealAdapter implements TelemetryAdapter {
       case 'longitudinalPlanSP':
         state.applyLongitudinalPlanSP(data);
         return false;
+      case 'modelDataV2SP':
+        state.applyModelDataV2SP(data);
+        return false;
       case 'liveMapDataSP':
         state.applyLiveMapDataSP(data);
         return false;

@@ -20,15 +20,16 @@ SERVICES = (
   "carState", "selfdriveState", "controlsState", "modelV2", "extrinsicsCalibration", "liveCalibration", "radarState",
   "longitudinalPlan", "deviceState", "narrowRoadCameraState", "roadCameraState", "longitudinalPlanSP", "liveMapDataSP",
   "carControl", "carOutput", "selfdriveStateSP", "onroadEvents", "driverMonitoringState", "carControlSP",
+  "modelDataV2SP",
 )
 _ENCODE_IDX = ("narrowRoadEncodeIdx", "roadEncodeIdx")
 BOOL_PARAMS = ("IsMetric", "RoadNameToggle", "RivianForceTorqueSteer", "TrueVEgoUI", "SPLiveSpeedCorrectionEnabled",
-               "ShowTurnSignals", "BlindSpot", "LaneCenteringEnabled")
+               "ShowTurnSignals", "BlindSpot", "LaneCenteringEnabled", "SpeedLimitAssistPaused", "StandstillTimer")
 INT_PARAMS = ("SpeedLimitMode", "SPCruiseSpeedOffset")
 # the speed setting's param on branches that send longitudinalPlanSP.modelSpeedOff (earlier "Model Controls Speed")
 LEGACY_SPEED_PARAMS = ("LegacySpeedControl", "ModelControlsSpeed")
 # bump when the decoded format changes, so stale cache files are not reused
-DECODED_VERSION = 4
+DECODED_VERSION = 5
 
 
 def events(path: Path) -> Iterator:
@@ -123,10 +124,10 @@ def decode_rlog(rlog: Path) -> Decoded:
       frames.append((enc.segmentId, enc.frameId, enc.timestampEof))
     elif which in SERVICES:
       gap = opview_slim.min_gap_s(which)
-      if gap and mono - last_sent.get(which, 0) < gap * 1e9:
+      msg = getattr(e, which)
+      if gap and mono - last_sent.get(which, 0) < gap * 1e9 and not opview_slim.urgent(which, msg):
         continue
       last_sent[which] = mono
-      msg = getattr(e, which)
       data = opview_model(msg) if which == "modelV2" else opview_slim.slim(which, msg)
       if which == "longitudinalPlanSP" and not legacy_setting:
         data.pop("modelSpeedOff", None)

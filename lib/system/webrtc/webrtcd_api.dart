@@ -26,6 +26,7 @@ const bridgeServicesOut = [
   'onroadEvents',
   'driverMonitoringState',  // Enhanced layout: driver monitoring icon
   'carControlSP',  // lane centering indicator
+  'modelDataV2SP',  // Blendful's centre line
 ];
 
 // names used before openpilot renamed these services
