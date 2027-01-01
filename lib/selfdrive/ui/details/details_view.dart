@@ -509,14 +509,18 @@ class _Cards extends StatelessWidget {
         final bsm = [if (st.leftBlindspot) 'LEFT', if (st.rightBlindspot) 'RIGHT'];
         // the bars where they fit (with Monitoring), else plain rows; the chips under them where a chip's row is left
         // a _bar: s8 padding above and below, its row, s8, the s8 bar, its 1 px border
-        final barsRoom = (3 * (4 * Rv.s8 + 15 + 1) + Rv.s8) * k + _rowH;
+        final barsRoom = 3 * (4 * Rv.s8 + 15 + 1) * k + _rowH;
         final bars = h >= barsRoom;
-        final below = h >= barsRoom + Rv.chip * k;
+        // Confidence has its own row where there is one, and takes Monitoring's where there is not
+        final both = h >= barsRoom + _rowH;
+        final curvature = h >= barsRoom + 2 * _rowH;
+        final below = h >= barsRoom + 2 * _rowH + Rv.chip * k;
         final attentionValue = seen ? '${attention.round()}%' : noValue;
         final attentionColor = st.dmAwarenessUnfull ? _orange : _green;
         final left = probs.length > 1 ? prob(1).toStringAsFixed(2) : noValue;
         final right = probs.length > 2 ? prob(2).toStringAsFixed(2) : noValue;
         final monitoring = _kv('Monitoring', st.dmPolicy.isEmpty ? noValue : st.dmPolicy);
+        final confidence = _confidence();
         return _card(
           'DRIVER & ROAD',
           [
@@ -530,10 +534,11 @@ class _Cards extends StatelessWidget {
             children: bars
                 ? [
                     _bar('Attention', seen ? attention / 100 : 0, attentionColor, attentionValue),
-                    monitoring,
-                    SizedBox(height: Rv.s8 * k),
+                    confidence,
+                    if (both) monitoring,
                     _bar('Left lane line', prob(1), Rv.text, left),
                     _bar('Right lane line', prob(2), Rv.text, right),
+                    if (curvature) _kv('Curvature', st.curvature.toStringAsFixed(4)),
                     if (below) ...[
                       // the chips stay at the bottom, in line with the chart beside them
                       const Spacer(),
@@ -543,21 +548,29 @@ class _Cards extends StatelessWidget {
                         children: [
                           if (signal != null) _chip(signal, _orange),
                           if (bsm.isNotEmpty) _chip('BSM ${bsm.join(' ')}', _orange),
-                          _chip('CURV ${st.curvature.toStringAsFixed(4)}', Rv.text2),
                         ],
                       ),
                     ],
                   ]
                 : [
-                    // as many rows as fit: Attention, the lane lines, then Monitoring
+                    // as many rows as fit: Attention, Confidence, the lane lines, then Monitoring
                     _kv('Attention', attentionValue, color: attentionColor),
-                    if (h >= 4 * _rowH) monitoring,
-                    if (h >= 2 * _rowH) _kv('Left lane line', left),
-                    if (h >= 3 * _rowH) _kv('Right lane line', right),
+                    if (h >= 2 * _rowH) confidence,
+                    if (h >= 5 * _rowH) monitoring,
+                    if (h >= 3 * _rowH) _kv('Left lane line', left),
+                    if (h >= 4 * _rowH) _kv('Right lane line', right),
                   ],
           ),
         );
       });
+
+  /// how sure the model is that no takeover is coming, in the colours of the comma 4's ball (confidence_ball.py);
+  /// it means nothing while openpilot is off
+  Widget _confidence() {
+    if (!st.confidenceSeen || st.status == UIStatus.disengaged) return _kv('Confidence', noValue);
+    final c = st.confidenceFiltered.clamp(0.0, 1.0);
+    return _kv('Confidence', '${(c * 100).round()}%', color: c > 0.5 ? _green : (c > 0.2 ? _orange : Rv.red));
+  }
 
   // -- pieces --
 

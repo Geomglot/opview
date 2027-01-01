@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opview/selfdrive/ui/details/details_view.dart';
+import 'package:opview/selfdrive/ui/details/rv.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/selfdrive/ui/onroad/developer_ui.dart';
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
@@ -52,6 +53,32 @@ void main() {
     expect(find.descendant(of: camera, matching: find.byType(HudRenderer)), findsOneWidget);
     expect(find.descendant(of: camera, matching: find.byType(PipLayout)), findsNothing);
   });
+
+  for (final size in const [Size(1920, 1080), Size(1024, 600), Size(2400, 1000), Size(800, 1700)]) {
+    testWidgets('the Driver card has the confidence, in the ball\'s colours, at ${size.width.round()} wide', (tester) async {
+      for (final (status, confidence, text, color) in [
+        (UIStatus.engaged, 0.9, '90%', Rv.accent), (UIStatus.engaged, 0.4, '40%', Rv.orange), (UIStatus.engaged, 0.1, '10%', Rv.red),
+        (UIStatus.disengaged, 0.9, '\u2013', Rv.text),
+      ]) {
+        final st = createMockUIState()
+          ..status = status
+          ..confidenceSeen = true
+          ..confidenceFiltered = confidence;
+        await tester.pumpWidget(const SizedBox());
+        await show(tester, st, size: size);
+        final card = find.byKey(const ValueKey('detailsCard_DRIVER & ROAD'));
+        if (size.height > size.width) await tester.scrollUntilVisible(card, 200, scrollable: find.byType(Scrollable).last);
+        expect(find.descendant(of: card, matching: find.text('Curvature')), findsOneWidget);
+        final label = find.text('Confidence');
+        expect(label, findsOneWidget);
+        final row = find.ancestor(of: label, matching: find.byType(Row)).first;
+        final value = tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text))).last;
+        expect(value.data, text);
+        expect(value.style!.color, color);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   UIState following() => UIState()
     ..isConnected = true
