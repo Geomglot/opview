@@ -157,8 +157,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         final bottomBar = settings?.bottomBar ?? BottomBar.off;
         // a tap on the clock switches between 12 and 24 hour time
         final onClockTap = settings == null ? null : () => settings.setClock24Hour(settings.clockMode != ClockMode.h24);
-        // read by every layout through UIState.showRoadName
-        widget.uiState.roadNameEnabled = settings?.showRoadName ?? true;
+        // read by both views through UIState.shows
+        widget.uiState.partChoices = settings?.parts ?? const {};
 
         if (widget.pip) {
           return MediaQuery(
@@ -392,6 +392,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     await showSettingsDialog(
       context,
       settings,
+      comma: widget.uiState,
       host: widget.currentHost?.call(),
       hostIsManual: manualHost != null,
       onChangeHost: widget.onSetManualHost == null ? null : () => _showManualHostDialog(context),

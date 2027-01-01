@@ -50,19 +50,22 @@ class TurnSignalRenderer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = uiState;
-    if (!st.showTurnSignals && !st.showBlindSpot) return const SizedBox.shrink();
+    if (!st.shows(ScreenPart.signals)) return const SizedBox.shrink();
+    // both, where only this app has them on
+    final neither = !st.showTurnSignals && !st.showBlindSpot;
+    final turnSignals = neither || st.showTurnSignals, blindSpot = neither || st.showBlindSpot;
     final now = appNow();
 
     return LayoutBuilder(builder: (context, constraints) {
       final midX = constraints.maxWidth / 2;
       return Stack(children: [
         _side(midX - (_offsetX + _boxSize) * scale, false, now,
-            turnSignalKind(showBlindSpot: st.showBlindSpot, blindspot: st.leftBlindspot,
-                showTurnSignals: st.showTurnSignals, blinker: st.leftBlinker),
+            turnSignalKind(showBlindSpot: blindSpot, blindspot: st.leftBlindspot,
+                showTurnSignals: turnSignals, blinker: st.leftBlinker),
             st.leftSignalSince),
         _side(midX + _offsetX * scale, true, now,
-            turnSignalKind(showBlindSpot: st.showBlindSpot, blindspot: st.rightBlindspot,
-                showTurnSignals: st.showTurnSignals, blinker: st.rightBlinker),
+            turnSignalKind(showBlindSpot: blindSpot, blindspot: st.rightBlindspot,
+                showTurnSignals: turnSignals, blinker: st.rightBlinker),
             st.rightSignalSince),
       ]);
     });

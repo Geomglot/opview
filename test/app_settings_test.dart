@@ -90,15 +90,33 @@ void main() {
       expect(calls, 1);
     });
 
-    test('road name: shown by default, can be hidden, remembered', () async {
+    test('screen parts: as the comma has them to start with; a choice is remembered, and can go back', () async {
       SharedPreferences.setMockInitialValues({});
       final a = AppSettings();
       await a.load();
-      expect(a.showRoadName, isTrue);
-      await a.setShowRoadName(false);
+      expect(a.parts, isEmpty);
+      await a.setPart(ScreenPart.wheel, false);
+      await a.setPart(ScreenPart.path, true);
+      await a.setPart(ScreenPart.speed, false);
+      await a.setPart(ScreenPart.speed, null);
       final b = AppSettings();
       await b.load();
-      expect(b.showRoadName, isFalse);
+      expect(b.parts, {ScreenPart.wheel: false, ScreenPart.path: true});
+      await b.resetParts();
+      final c = AppSettings();
+      await c.load();
+      expect(c.parts, isEmpty);
+    });
+
+    test('a road name hidden in an older build stays hidden', () async {
+      SharedPreferences.setMockInitialValues({'show_road_name': false});
+      final s = AppSettings();
+      await s.load();
+      expect(s.parts, {ScreenPart.roadName: false});
+    });
+
+    test('a part name this build does not know is left out', () {
+      expect(partsFromNames(['wheel:off', 'hologram:on', 'speed']), {ScreenPart.wheel: false});
     });
 
     test('picture-in-picture: on by default, can be turned off, remembered', () async {
@@ -112,15 +130,20 @@ void main() {
       expect(b.pictureInPicture, isFalse);
     });
 
-    test('the road name follows the app setting, not the comma one', () {
+    test('the road name follows the comma, unless it is turned on or off here', () {
       final st = UIState()
         ..roadName = 'Main St'
         ..roadNameToggle = false;
-      expect(st.showRoadName, isTrue);
-      st.roadNameEnabled = false;
       expect(st.showRoadName, isFalse);
+      st.partChoices = {ScreenPart.roadName: true};
+      expect(st.showRoadName, isTrue);
       st
-        ..roadNameEnabled = true
+        ..roadNameToggle = true
+        ..partChoices = {ScreenPart.roadName: false};
+      expect(st.showRoadName, isFalse);
+      st.partChoices = const {};
+      expect(st.showRoadName, isTrue);
+      st
         ..roadName = '';
       expect(st.showRoadName, isFalse);  // no name from the maps
     });
@@ -340,7 +363,7 @@ void main() {
       expect(find.text('CLOCK'), findsOneWidget);
       expect(find.text('24 hr'), findsOneWidget);
       expect(find.text('SPEED LIMIT'), findsOneWidget);
-      expect(find.text('ROAD NAME'), findsOneWidget);
+      expect(find.text('Choose parts'), findsOneWidget);
     });
 
     testWidgets('picture-in-picture can be turned off from the menu', (tester) async {

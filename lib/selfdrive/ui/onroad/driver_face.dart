@@ -51,7 +51,7 @@ class DriverFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = uiState;
-    if (!st.driverFaceSeen || st.alertSize != 0) return const SizedBox.shrink();
+    if (!st.shows(ScreenPart.driverFace) || !st.driverFaceSeen || st.alertSize != 0) return const SizedBox.shrink();
     final edge = uiBorderSize * scale;
     return Positioned(
       key: const ValueKey('driverFace'),

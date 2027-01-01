@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opview/replay/snapshot.dart';
 import 'package:opview/studio/sidecar.dart';
 import 'package:opview/studio/studio_api.dart';
@@ -12,10 +13,12 @@ import 'package:opview/studio/studio_page.dart';
 const _params = [
   {'name': 'view', 'label': 'view', 'help': 'layout', 'default': 'classic', 'choices': ['classic', 'detailed'], 'kind': 'text', 'many': false},
   {'name': 'bottom_bar', 'label': 'bottom bar', 'help': 'bar', 'default': null, 'choices': ['torque', 'laneCentering', 'auto', 'off'], 'kind': 'text', 'many': false},
-  {'name': 'collapsed_panels', 'label': 'collapsed panels', 'help': 'panels', 'default': [], 'choices': ['steering', 'lead'], 'kind': 'text', 'many': true},
+  {'name': 'parts', 'label': 'parts', 'help': 'parts', 'default': [], 'choices': ['wheel:on', 'wheel:off'], 'kind': 'text', 'many': true},
 ];
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('choosing a drive and the lane keeping bar sends those choices', (tester) async {
     HttpOverrides.global = null; // the test binding blocks real network use; this talks to a local fake
     late HttpServer server;
@@ -66,10 +69,15 @@ void main() {
     await tester.tap(find.text('Lane keeping'));
     await tester.tap(find.text('Detailed'));
     await tester.pump();
-    await tester.ensureVisible(find.text('Lead')); // lower down the scrolling options column
+    await tester.ensureVisible(find.text('Choose parts')); // lower down the scrolling options column
     await tester.pump();
-    await tester.tap(find.text('Lead'));
+    await tester.tap(find.text('Choose parts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('part_wheel')));
     await tester.pump();
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 changed'), findsOneWidget);
     await tester.tap(find.text('Preview'));
     for (var i = 0; i < 20 && posted.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -84,7 +92,7 @@ void main() {
       await tester.pump();
     }
     expect(posted.single['route'], '0000005a--f16da7af40');
-    expect(posted.single['options'], {'view': 'detailed', 'bottom_bar': 'laneCentering', 'collapsed_panels': ['lead']});
+    expect(posted.single['options'], {'view': 'detailed', 'bottom_bar': 'laneCentering', 'parts': ['wheel:on']});
     await tester.runAsync(() => server.close(force: true));
     await tester.pumpWidget(const SizedBox());
   });

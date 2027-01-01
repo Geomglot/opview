@@ -5,6 +5,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opview/selfdrive/ui/settings/screen_parts.dart';
+import 'package:opview/selfdrive/ui/ui_state.dart';
+import 'package:opview/services/app_settings.dart';
 import 'package:opview/studio/admin_page.dart';
 import 'package:opview/studio/desktop.dart';
 import 'package:opview/studio/drive_filter.dart';
@@ -135,6 +138,9 @@ class _StudioPageState extends State<StudioPage> {
   final _start = RangeEnd(), _end = RangeEnd();
   final _output = TextEditingController();
   final Map<String, Object?> _options = {};
+
+  /// the previewed drive's comma, for what it had on its screen; null until a preview has read it
+  UIState? _comma;
   String? _resolved, _resolveError;
   bool _checking = false;
   Map<String, dynamic>? _job;
@@ -189,6 +195,7 @@ class _StudioPageState extends State<StudioPage> {
       setState(() {
         _route = null;
         _previewFile = null;
+        _comma = null;
       });
     }
     await _loadRoutes();
@@ -784,6 +791,7 @@ class _StudioPageState extends State<StudioPage> {
         jobFile: _previewFile!,
         options: _options,
         onOptionsChanged: (o) => setState(() => _options.addAll(o)),
+        onComma: (comma) => _comma = comma,
         seek: _sidecar!.api.seek,
         fullScreen: _fullScreen,
         onToggleFullScreen: _toggleFullScreen,
@@ -890,6 +898,7 @@ class _StudioPageState extends State<StudioPage> {
                 _resolveError = null;
                 _job = null;
                 _previewFile = null; // the old preview belongs to the drive that was selected before
+                _comma = null;
                 _upload = null;
                 _watchUpload();
               }),
@@ -919,7 +928,10 @@ class _StudioPageState extends State<StudioPage> {
         if (_checking) const Padding(padding: EdgeInsets.only(left: 12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))),
       ]),
       const Divider(height: 32),
-      for (final p in _specs.where((p) => !p.advanced)) _option(p),
+      for (final p in _specs.where((p) => !p.advanced && !p.videoOnly)) _option(p),
+      const Divider(height: 32),
+      Text('This video only', style: Theme.of(context).textTheme.titleMedium),
+      for (final p in _specs.where((p) => p.videoOnly)) _option(p),
       ExpansionTile(
         title: const Text('Advanced'),
         tilePadding: EdgeInsets.zero,
@@ -1012,10 +1024,35 @@ class _StudioPageState extends State<StudioPage> {
                     hintText: e.byTime ? 'HH:MM:SS' : (route == null ? 'number' : '${route.first}-${route.last}'), isDense: true))),
       ]));
 
+  /// the same picture of the screen as in the app's settings
+  Widget _partsControl() => Row(children: [
+        OutlinedButton(
+          onPressed: () {
+            final screen = AppSettings();
+            applyOptions(screen, _options);
+            screen.addListener(() {
+              if (!mounted) return;
+              final chosen = optionsFrom(screen);
+              setState(() {
+                for (final name in const ['parts', 'bottom_bar', 'speed_limit']) {
+                  if (_options.containsKey(name)) _options[name] = chosen[name];
+                }
+              });
+            });
+            showScreenPartsDialog(context, screen, comma: _comma);
+          },
+          child: const Text('Choose parts'),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Text(screenPartsSummary(partsFromNames(_options['parts'] as List<String>)))),
+      ]);
+
   Widget _option(ParamSpec p) {
     final title = '${p.label[0].toUpperCase()}${p.label.substring(1)}';
     final Widget control;
-    if (p.many) {
+    if (p.name == 'parts') {
+      control = _partsControl();
+    } else if (p.many) {
       final chosen = _options[p.name] as List<String>;
       control = Wrap(spacing: 8, children: [
         for (final c in p.choices!)

@@ -50,6 +50,16 @@ String bottomBarLabel(BottomBar b) {
   }
 }
 
+/// the chosen parts as they are saved, and as Replay's option has them: speed:off, wheel:on
+List<String> partNames(Map<ScreenPart, bool> parts) =>
+    [for (final p in ScreenPart.values) if (parts[p] case final on?) '${p.name}:${on ? 'on' : 'off'}'];
+
+/// the other way; a name this build does not know is left out
+Map<ScreenPart, bool> partsFromNames(Iterable<String> names) => {
+      for (final p in ScreenPart.values)
+        if (names.contains('${p.name}:on')) p: true else if (names.contains('${p.name}:off')) p: false,
+    };
+
 /// the next choice for a tap on the bottom bar, wrapping round
 BottomBar nextBottomBar(BottomBar b) => BottomBar.values[(b.index + 1) % BottomBar.values.length];
 
@@ -58,7 +68,8 @@ const _oldLayoutNames = {'details': OnroadLayout.detailed};
 
 const _layoutKey = 'onroad_layout';
 const _speedLimitKey = 'speed_limit_display';
-const _roadNameKey = 'show_road_name';
+const _roadNameKey = 'show_road_name';  // from before the parts were chosen together
+const _partsKey = 'screen_parts';
 const _brightnessKey = 'screen_brightness';
 const _pipKey = 'picture_in_picture';
 // a new key: 'clock_mode', from before the clock was always shown, could still say off
@@ -74,8 +85,8 @@ class AppSettings extends ChangeNotifier {
   OnroadLayout layout = OnroadLayout.classic;
   SpeedLimitDisplay speedLimitDisplay = SpeedLimitDisplay.auto;
 
-  /// the road name pill, whatever the comma's own road name setting
-  bool showRoadName = true;
+  /// parts of the comma's screen turned on or off here; one that is not in it is as the comma has it
+  Map<ScreenPart, bool> parts = const {};
 
   /// shrink to a floating window on Home while connected; off: Home stops the stream as before
   bool pictureInPicture = true;
@@ -92,7 +103,10 @@ class AppSettings extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     speedLimitDisplay = _byName(SpeedLimitDisplay.values, prefs.getString(_speedLimitKey), SpeedLimitDisplay.auto);
-    showRoadName = prefs.getBool(_roadNameKey) ?? true;
+    final savedParts = prefs.getStringList(_partsKey);
+    parts = savedParts == null
+        ? {if (prefs.getBool(_roadNameKey) == false) ScreenPart.roadName: false}
+        : partsFromNames(savedParts);
     pictureInPicture = prefs.getBool(_pipKey) ?? true;
     clockMode = (prefs.getBool(_clock24Key) ?? false) ? ClockMode.h24 : ClockMode.h12;
     final savedBrightness = prefs.getDouble(_brightnessKey);
@@ -135,12 +149,17 @@ class AppSettings extends ChangeNotifier {
     await prefs.setDouble(_brightnessKey, v ?? -1);
   }
 
-  Future<void> setShowRoadName(bool value) async {
-    if (value == showRoadName) return;
-    showRoadName = value;
+  /// [on] null: as the comma has it
+  Future<void> setPart(ScreenPart part, bool? on) => _setParts({...parts, if (on != null) part: on}..removeWhere((p, _) => p == part && on == null));
+
+  Future<void> resetParts() => _setParts(const {});
+
+  Future<void> _setParts(Map<ScreenPart, bool> value) async {
+    if (mapEquals(value, parts)) return;
+    parts = value;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_roadNameKey, value);
+    await prefs.setStringList(_partsKey, partNames(value));
   }
 
   Future<void> setPictureInPicture(bool value) async {

@@ -32,7 +32,7 @@ class ReplayJob {
   final BottomBar bottomBar;
   final ClockMode clock;
   final SpeedLimitDisplay speedLimit;
-  final bool showRoadName;
+  final Map<ScreenPart, bool> parts;
   /// where in the clip to start reading, and how many frames there to read past without drawing: set when jumping
   final int clipOffset;
   final int framesBefore;
@@ -72,7 +72,7 @@ class ReplayJob {
         bottomBar = BottomBar.values.byName(j['bottom_bar'] as String? ?? 'off'),
         clock = ClockMode.values.byName(j['clock'] as String),
         speedLimit = SpeedLimitDisplay.values.byName(j['speed_limit'] as String? ?? 'auto'),
-        showRoadName = (j['road_name'] as String? ?? 'show') == 'show';
+        parts = partsFromNames((j['parts'] as List? ?? const []).cast<String>());
 
   /// where [frame] of the clip is in the drive, e.g. "segment 4, 0:15"; null when the job does not say
   String? segmentAt(int frame) {
@@ -107,7 +107,7 @@ class ReplayJob {
       ..bottomBar = bottomBar
       ..clockMode = clock
       ..speedLimitDisplay = speedLimit
-      ..showRoadName = showRoadName;
+      ..parts = parts;
     return s;
   }
 }

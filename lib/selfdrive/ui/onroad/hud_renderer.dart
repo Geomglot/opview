@@ -66,16 +66,18 @@ class HudRenderer extends StatelessWidget {
     return Stack(
       children: [
         _headerGradient(),
-        if (uiState.isCruiseAvailable) _setSpeedBox(),
-        if (uiState.adjustedSpeed case final speed?) _adjustedSpeedBox(speed),
-        if (!uiState.hideSpeed) _currentSpeed(),
-        ExpButton(uiState: uiState, scale: scale),
+        if (uiState.shows(ScreenPart.maxSpeed)) ...[
+          if (uiState.isCruiseAvailable) _setSpeedBox(),
+          if (uiState.adjustedSpeed case final speed?) _adjustedSpeedBox(speed),
+        ],
+        if (uiState.shows(ScreenPart.speed)) _currentSpeed(),
+        if (uiState.shows(ScreenPart.wheel)) ExpButton(uiState: uiState, scale: scale),
         // sunnypilot extras (sunnypilot/onroad/hud_renderer.py render order)
         RoadNameRenderer(uiState: uiState, scale: scale),
         Positioned.fill(child: SpeedLimitRenderer(uiState: uiState, scale: scale, display: speedLimitDisplay)),
-        Positioned.fill(child: SmartCruiseBadges(uiState: uiState, scale: scale)),
+        if (uiState.shows(ScreenPart.curveBadges)) Positioned.fill(child: SmartCruiseBadges(uiState: uiState, scale: scale)),
         Positioned.fill(child: TurnSignalRenderer(uiState: uiState, scale: scale)),
-        if (uiState.accelerationBar) Positioned.fill(child: CustomPaint(painter: AccelerationBarPainter(uiState.accelerationBarValue, scale))),
+        if (uiState.shows(ScreenPart.accelerationBar)) Positioned.fill(child: CustomPaint(painter: AccelerationBarPainter(uiState.accelerationBarValue, scale))),
       ],
     );
   }

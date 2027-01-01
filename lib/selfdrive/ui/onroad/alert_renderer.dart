@@ -48,8 +48,8 @@ double classicAlertTop(UIState st) {
 
 /// a small or mid alert moves up and gets narrower beside the developer figures (alert_renderer.py _get_alert_rect,
 /// which has these two the other way round from what is on the screen)
-double _raised(UIState st) => st.developerUi >= 2 ? 40 : 0;
-double _narrowed(UIState st) => st.developerUi == 1 || st.developerUi == 3 ? 230 : 0;
+double _raised(UIState st) => st.developerUiRight ? 40 : 0;
+double _narrowed(UIState st) => st.developerUiBottom ? 230 : 0;
 
 class AlertRenderer extends StatelessWidget {
   final UIState uiState;

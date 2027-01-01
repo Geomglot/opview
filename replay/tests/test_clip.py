@@ -21,6 +21,14 @@ def test_settings_missing_from_the_log_fall_back_to_off():
   assert params["SPCruiseSpeedOffset"] == 0
 
 
+def test_screen_part_names_match_the_app():
+  import re
+  from pathlib import Path
+  from oprivview_replay.params import SCREEN_PARTS
+  source = (Path(__file__).parents[2] / "lib/selfdrive/ui/ui_state.dart").read_text()
+  assert tuple(re.search(r"enum ScreenPart \{([^}]*)\}", source)[1].replace(",", " ").split()) == SCREEN_PARTS
+
+
 def test_a_branch_without_experimental_mode_says_whether_openpilot_controls_longitudinal():
   from oprivview_replay import logs
   cp = logs._car.CarParams.new_message()

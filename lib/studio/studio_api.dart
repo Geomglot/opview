@@ -15,6 +15,9 @@ class ParamSpec {
   final Object? defaultValue;
   final List<String>? choices;
   final bool many, advanced;
+
+  /// about the video being made, not the screen in it
+  final bool videoOnly;
   ParamSpec(Map<String, dynamic> j)
       : name = j['name'],
         label = j['label'],
@@ -23,7 +26,8 @@ class ParamSpec {
         defaultValue = j['default'],
         choices = (j['choices'] as List?)?.cast<String>(),
         many = j['many'] as bool,
-        advanced = j['advanced'] == true;
+        advanced = j['advanced'] == true,
+        videoOnly = j['video_only'] == true;
 }
 
 class RouteInfo {

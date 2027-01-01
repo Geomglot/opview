@@ -41,8 +41,10 @@ class SpeedSourceTracker {
   }
 
   /// with each carState, 20 a second. [shown]: the speed on screen, m/s. [wheelSpeed]: it comes from the wheels ("True vEgo"), the only time the badge means anything
-  void update({required double shown, required bool wheelSpeed, required DateTime now}) {
-    final raw = _raw(shown, wheelSpeed, now);
+  ///
+  /// [on]: the badge is shown, which this app can decide for itself; null follows the comma
+  void update({required double shown, required bool wheelSpeed, required DateTime now, bool? on}) {
+    final raw = _raw(shown, wheelSpeed && (on ?? enabled), now);
     if (raw == source) {
       _candidate = raw;
       _candidateFor = 0;
@@ -65,7 +67,7 @@ class SpeedSourceTracker {
   }
 
   SpeedSource _raw(double shown, bool wheelSpeed, DateTime now) {
-    if (!enabled || !wheelSpeed) return SpeedSource.none;
+    if (!wheelSpeed) return SpeedSource.none;
     final at = _gpsSpeedAt;
     if (at == null || now.difference(at) > gpsHold || shown < _gpsMinSpeed) return SpeedSource.wheelNoGps;
     final tolerance = matchToleranceKph * _kphToMs + (source == SpeedSource.gps ? _leaveMatch : 0);

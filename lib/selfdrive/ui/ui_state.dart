@@ -25,6 +25,11 @@ enum UIStatus { disengaged, engaged, override_, latOnly, longOnly }
 
 // -- sunnypilot (speed_limit/common.py Mode, lateral_mode.py) --
 
+/// the parts of the comma's screen that can be shown or hidden here, whatever the comma's own setting
+enum ScreenPart {
+  speed, maxSpeed, speedSource, roadName, wheel, curveBadges, signals, leadFigures, developerColumn, developerBar, driverFace, accelerationBar, path
+}
+
 /// SpeedLimitMode param: 0 off, 1 information, 2 warning, 3 assist
 const speedLimitModeOff = 0;
 const speedLimitModeWarning = 2;
@@ -122,8 +127,30 @@ class UIState extends ChangeNotifier {
   int chevronInfo = 0;           // ChevronInfo: under the lead car, 0 off, 1 distance, 2 speed, 3 time gap, 4 all
   bool accelerationBar = false;  // RocketFuel
   bool rainbowPath = false;      // RainbowMode
-  bool get developerUiBottom => developerUi == 1 || developerUi == 3;
-  bool get developerUiRight => developerUi == 2 || developerUi == 3;
+  bool get developerUiBottom => shows(ScreenPart.developerBar);
+  bool get developerUiRight => shows(ScreenPart.developerColumn);
+
+  /// the figures under a lead car: as the comma has them, or all of them where only this app has them on
+  int get leadFigures => !shows(ScreenPart.leadFigures) ? 0 : (chevronInfo == 0 ? 4 : chevronInfo);
+
+  /// parts turned on or off in this app (AppSettings.parts); the rest are as the comma has them
+  Map<ScreenPart, bool> partChoices = const {};
+
+  bool shows(ScreenPart part) => partChoices[part] ?? commaShows(part);
+
+  /// as set on the comma; true for what it has no setting for
+  bool commaShows(ScreenPart part) => switch (part) {
+        ScreenPart.speed => !hideSpeed,
+        ScreenPart.speedSource => gpsBadge.enabled,
+        ScreenPart.signals => showTurnSignals || showBlindSpot,
+        ScreenPart.leadFigures => chevronInfo != 0,
+        ScreenPart.developerColumn => developerUi == 2 || developerUi == 3,
+        ScreenPart.developerBar => developerUi == 1 || developerUi == 3,
+        ScreenPart.accelerationBar => accelerationBar,
+        ScreenPart.path => rainbowPath,
+        ScreenPart.roadName => roadNameToggle,
+        ScreenPart.maxSpeed || ScreenPart.wheel || ScreenPart.curveBadges || ScreenPart.driverFace => true,
+      };
 
   /// the acceleration bar's value: aEgo smoothed as on the comma
   double accelerationBarValue = 0.0;
@@ -420,7 +447,7 @@ class UIState extends ChangeNotifier {
     gearShifter = data['gearShifter'] as String? ?? '';
     steeringTorqueEps = (data['steeringTorqueEps'] as num?)?.toDouble() ?? 0.0;
     steeringPressed = data['steeringPressed'] as bool? ?? false;
-    gpsBadge.update(shown: _shownSpeedMs, wheelSpeed: trueVEgoUI, now: appNow());
+    gpsBadge.update(shown: _shownSpeedMs, on: shows(ScreenPart.speedSource), wheelSpeed: trueVEgoUI, now: appNow());
     final cruise = data['cruiseState'];
     cruiseEnabled = cruise is Map && cruise['enabled'] == true;
     stoppedSince = data['standstill'] == true ? stoppedSince ?? appNow() : null;
@@ -867,11 +894,9 @@ class UIState extends ChangeNotifier {
   }
 
   /// show the road name pill (road_name.py)
-  /// the app's road name setting (AppSettings.showRoadName); the comma's own RoadNameToggle no longer decides
-  bool roadNameEnabled = true;
 
   /// show the road name pill: turned on in the app, and the comma's maps have a name for this road
-  bool get showRoadName => roadNameEnabled && roadName.isNotEmpty;
+  bool get showRoadName => shows(ScreenPart.roadName) && roadName.isNotEmpty;
 
   /// display speed in current unit (km/h or mph); sunnypilot speed_renderer.py:
   /// the dash speed unless "Always Display True Speed" is on, then the wheel speed,

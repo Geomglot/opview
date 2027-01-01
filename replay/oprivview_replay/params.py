@@ -16,26 +16,32 @@ class Param:
   type: type = str
   many: bool = False
   advanced: bool = False  # kept out of the way in the window, under Advanced
+  video_only: bool = False  # about the video being made, not the screen in it: the rest are the app's own settings
 
   @property
   def flag(self) -> str:
     return "--" + self.name.replace("_", "-")
 
 
+# the parts of the comma's screen, as named in lib/selfdrive/ui/ui_state.dart (ScreenPart)
+SCREEN_PARTS = ("speed", "maxSpeed", "speedSource", "roadName", "wheel", "curveBadges", "signals", "leadFigures", "developerColumn",
+                "developerBar", "driverFace", "accelerationBar", "path")
+
 PARAMS = (
   Param("view", "Classic is the comma 3X's own screen. Detailed has that in small, with the driving data in cards around it", "classic",
         ("classic", "detailed")),
+  Param("parts", "Which parts of the comma's screen to show. Any you do not change are as they were on the comma (wheel:off hides the wheel)", (),
+        tuple(f"{p}:{v}" for p in SCREEN_PARTS for v in ("on", "off")), many=True),
   Param("bottom_bar", "What sits at the bottom of the comma's screen. Automatic shows lane centering while it is on, and the torque bar otherwise",
         "off", ("torque", "laneCentering", "auto", "off")),
-  Param("detail", "Full uses the complete log and camera video. Log with small video has the path and lane lines over a lower "
-        "resolution picture. Quick uses only the small files, with no path or lane lines. Automatic uses the best the drive has",
-        "auto", ("auto", "full", "logs", "quick")),
-  Param("camera", "Automatic follows the app, which uses the wide camera at low speed as the comma does: in experimental mode, "
-        "or on branches without it whenever openpilot controls the speed", "auto",
-        ("auto", "road", "wide")),
   Param("clock", "", "h12", ("h12", "h24")),
   Param("speed_limit", "Automatic shows it once the comma has a speed limit", "auto", ("auto", "always", "off")),
-  Param("road_name", "", "show", ("show", "hide")),
+  Param("detail", "Full uses the complete log and camera video. Log with small video has the path and lane lines over a lower "
+        "resolution picture. Quick uses only the small files, with no path or lane lines. Automatic uses the best the drive has",
+        "auto", ("auto", "full", "logs", "quick"), video_only=True),
+  Param("camera", "Automatic follows the app, which uses the wide camera at low speed as the comma does: in experimental mode, "
+        "or on branches without it whenever openpilot controls the speed", "auto",
+        ("auto", "road", "wide"), video_only=True),
   Param("width", "Width of the MP4 in pixels", 1920, type=int, advanced=True),
   Param("height", "Height of the MP4 in pixels", 1080, type=int, advanced=True),
   Param("video_width", "Width of the camera picture behind the overlays. The live stream is 1152", 1152, type=int, advanced=True),
@@ -61,7 +67,8 @@ def describe() -> list[dict]:
   """the list as plain data, for the interface to build its form from"""
   kinds = {str: "text", int: "integer"}
   return [{"name": p.name, "label": p.name.replace("_", " "), "help": p.help, "default": list(p.default) if p.many else p.default,
-           "choices": list(p.choices) if p.choices else None, "kind": kinds[p.type], "many": p.many, "advanced": p.advanced}
+           "choices": list(p.choices) if p.choices else None, "kind": kinds[p.type], "many": p.many, "advanced": p.advanced,
+           "video_only": p.video_only}
           for p in PARAMS]
 
 

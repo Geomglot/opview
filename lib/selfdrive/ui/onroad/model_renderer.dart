@@ -88,7 +88,7 @@ List<double> blendfulCenter(UIState st) {
 
 /// what the 3X writes under a lead car, as "Chevron info" on the comma is set
 List<String> leadFigureLines(UIState st, double dRel, double vRel) {
-  bool on(int which) => st.chevronInfo == which || st.chevronInfo == 4;
+  bool on(int which) => st.leadFigures == which || st.leadFigures == 4;
   final gap = dRel > 0 && st.vEgo > 0 ? dRel / st.vEgo : 0.0;
   return [
     if (on(1)) '${(max(0.0, dRel) * (st.isMetric ? 1 : 3.28084)).toStringAsFixed(0)} ${st.isMetric ? 'm' : 'ft'}',
@@ -264,7 +264,7 @@ class ModelRendererPainter extends CustomPainter {
   void _drawPath(Canvas canvas, List<Offset> pathPoly) {
     if (pathPoly.isEmpty) return;
 
-    if (asOnComma && state.rainbowPath && state.lateralActive) {
+    if (asOnComma && state.shows(ScreenPart.path) && state.lateralActive) {
       final (colors, stops) = rainbowGradient(appNow());
       _drawGradientPolygon(canvas, pathPoly, colors, stops, span: contentRect);
       return;
@@ -392,7 +392,7 @@ class ModelRendererPainter extends CustomPainter {
 
       final lv = _buildLeadVehicle(dRel, vRel, point);
       _drawLeadTriangles(canvas, lv);
-      if (!asOnComma || state.chevronInfo == 0 || state.leadFiguresFade == 0) continue;
+      if (!asOnComma || state.leadFigures == 0 || state.leadFiguresFade == 0) continue;
       // the second lead's only when it is a different car
       final one = _activeLead(state.leadOne);
       if (identical(lead, state.leadTwo) && one != null && (_leadNum(one, 'dRel') - dRel).abs() <= 3.0) continue;

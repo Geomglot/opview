@@ -37,7 +37,7 @@ Map<String, Object?> optionsFrom(AppSettings s) {
     'bottom_bar': s.bottomBar.name,
     'clock': s.clockMode.name,
     'speed_limit': s.speedLimitDisplay.name,
-    'road_name': s.showRoadName ? 'show' : 'hide',
+    'parts': partNames(s.parts),
   };
 }
 
@@ -60,8 +60,8 @@ bool applyOptions(AppSettings s, Map<String, Object?> options) {
   if (clock != null) s.clockMode = clock;
   final limit = byName(SpeedLimitDisplay.values, options['speed_limit']);
   if (limit != null) s.speedLimitDisplay = limit;
-  final road = options['road_name'];
-  if (road == 'show' || road == 'hide') s.showRoadName = road == 'show';
+  final parts = options['parts'];
+  if (parts is List) s.parts = partsFromNames(parts.cast<String>());
   if (optionsFrom(s).toString() == before) return false;
   // the settings are set directly, as for a render, so as not to touch saved preferences; the screen is told here
   // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
@@ -78,6 +78,9 @@ class PreviewPlayer extends StatefulWidget {
   /// told of each change made on the preview itself: a swipe, a tap, or the app's settings screen
   final void Function(Map<String, Object?> options)? onOptionsChanged;
 
+  /// what the comma had on during the drive, once the preview has read it
+  final void Function(UIState comma)? onComma;
+
   /// what the job needs changed to play from a frame; without this the progress bar only shows progress
   final Future<Map<String, dynamic>> Function(String jobFile, int frame)? seek;
 
@@ -89,6 +92,7 @@ class PreviewPlayer extends StatefulWidget {
       required this.jobFile,
       this.options,
       this.onOptionsChanged,
+      this.onComma,
       this.seek,
       this.fullScreen = false,
       this.onToggleFullScreen});
@@ -104,7 +108,7 @@ class _PreviewPlayerState extends State<PreviewPlayer> {
   ReplayFeed? _feed;
   ui.Image? _picture;
   DateTime _time = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-  bool _playing = false, _ended = false;
+  bool _playing = false, _ended = false, _commaTold = false;
   int _shown = 0;
   String? _error;
   bool _gpuReset = false;
@@ -255,6 +259,10 @@ class _PreviewPlayerState extends State<PreviewPlayer> {
             _ended = true;
           });
           return;
+        }
+        if (!_commaTold && _uiState.paramsSeen) {
+          _commaTold = true;
+          widget.onComma?.call(_uiState);
         }
         // hold the frame until its moment, so the preview runs at the drive's own speed
         if (clock == null || _speedChanged) {
@@ -425,7 +433,7 @@ class _PreviewPlayerState extends State<PreviewPlayer> {
           onPressed: _seeking ? null : (_ended ? _restart : (_playing ? _pause : _play)),
         ),
         IconButton(tooltip: 'Restart', icon: const Icon(Icons.replay), onPressed: _restart),
-        IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings), onPressed: () => showSettingsDialog(context, _settings)),
+        IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings), onPressed: () => showSettingsDialog(context, _settings, comma: _uiState)),
         PopupMenuButton<double>(
           tooltip: 'Playback speed',
           initialValue: _speed,

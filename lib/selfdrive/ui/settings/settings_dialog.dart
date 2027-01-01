@@ -6,6 +6,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
+import 'package:opview/selfdrive/ui/settings/screen_parts.dart';
 import 'package:opview/services/app_settings.dart';
 import 'package:opview/services/updater.dart';
 
@@ -18,6 +19,7 @@ const _labelColor = Color(0xFFA6A6A6);
 Future<void> showSettingsDialog(
   BuildContext context,
   AppSettings settings, {
+  UIState? comma,
   String? host,
   bool hostIsManual = false,
   VoidCallback? onChangeHost,
@@ -46,6 +48,7 @@ Future<void> showSettingsDialog(
                   listenable: Listenable.merge([settings, updates]),
                   builder: (context, _) => _SettingsBody(
                     settings: settings,
+                    comma: comma,
                     updater: updates,
                     unit: unit,
                     host: host,
@@ -71,6 +74,7 @@ Future<void> showSettingsDialog(
 
 class _SettingsBody extends StatelessWidget {
   final AppSettings settings;
+  final UIState? comma;
   final Updater updater;
   final double unit;
   final String? host;
@@ -81,6 +85,7 @@ class _SettingsBody extends StatelessWidget {
 
   const _SettingsBody({
     required this.settings,
+    required this.comma,
     required this.updater,
     required this.unit,
     required this.host,
@@ -160,9 +165,12 @@ class _SettingsBody extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _label('ROAD NAME'),
-                            _choices<bool>(const [true, false], settings.showRoadName, (v) => v ? 'Show' : 'Hide',
-                                settings.setShowRoadName),
+                            _label('SCREEN PARTS'),
+                            Tooltip(
+                              message: screenPartsSummary(settings.parts),
+                              child: _choices<bool>(const [true], false, (_) => settings.parts.isEmpty ? 'Choose parts' : 'Parts: ${settings.parts.length} changed',
+                                  (_) => showScreenPartsDialog(context, settings, comma: comma)),
+                            ),
                           ],
                         ),
                       ),

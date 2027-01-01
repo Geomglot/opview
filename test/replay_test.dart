@@ -88,13 +88,13 @@ void main() {
         ..clockMode = ClockMode.h24
         ..speedLimitDisplay = SpeedLimitDisplay.always
         ..bottomBar = BottomBar.auto
-        ..showRoadName = false;
+        ..parts = {ScreenPart.roadName: false, ScreenPart.path: true};
       expect(optionsFrom(s), {
         'view': 'detailed',
         'bottom_bar': 'auto',
         'clock': 'h24',
         'speed_limit': 'always',
-        'road_name': 'hide',
+        'parts': ['roadName:off', 'path:on'],
       });
     });
 
@@ -107,7 +107,7 @@ void main() {
         'bottom_bar': 'auto',
         'clock': 'h24',
         'speed_limit': 'always',
-        'road_name': 'hide',
+        'parts': ['roadName:off', 'path:on'],
         'resolution': '1080p', // not shown on the screen: left alone
       };
       expect(applyOptions(s, options), isTrue);
@@ -117,10 +117,10 @@ void main() {
       expect(told, 1);
     });
 
-    test('a speed limit and road name choice carries through to a render', () {
-      final s = ReplayJob.fromJson(job({'speed_limit': 'off', 'road_name': 'hide'})).settings();
+    test('a speed limit and a choice of parts carry through to a render', () {
+      final s = ReplayJob.fromJson(job({'speed_limit': 'off', 'parts': ['roadName:off']})).settings();
       expect(s.speedLimitDisplay, SpeedLimitDisplay.off);
-      expect(s.showRoadName, isFalse);
+      expect(s.parts, {ScreenPart.roadName: false});
     });
   });
 }
