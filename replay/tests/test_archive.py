@@ -148,6 +148,7 @@ def test_a_drive_the_comma_has_partly_deleted_comes_from_the_archive_but_the_com
 
 # ---- the three systems: these imitate each, so they run everywhere ----
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows turns the slashes of a Mac path round")
 def test_mac_share_address_comes_from_the_mounts_and_it_is_found_where_it_went(monkeypatch):
   monkeypatch.setattr(sys, "platform", "darwin")
   first = "//me@nas/comma-archive on /Volumes/comma-archive (smbfs, nodev, nosuid, mounted by me)\n/dev/disk1 on / (apfs, local)\n"
