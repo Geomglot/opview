@@ -229,7 +229,6 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                       size,
                       speedLimitDisplay: speedLimitDisplay,
                       bottomBar: bottomBar,
-                      alerts: false,
                       developerFigures: false,
                     ),
                   ),
@@ -339,15 +338,14 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   }
 
   /// the comma 3X's screen at [size]: the camera, the path, the readouts and the border. Fills the screen as Classic,
-  /// and is the small camera in Detailed, where [alerts] is off because Detailed shows them across the whole screen, and
-  /// [developerFigures] because its cards have them
+  /// and is the small camera in Detailed, without [developerFigures] because its cards have them, and without a full
+  /// alert because Detailed shows that across the whole screen
   List<Widget> _commaScreen(
     Size size, {
     required SpeedLimitDisplay speedLimitDisplay,
     required BottomBar bottomBar,
     ClockMode clockMode = ClockMode.off,
     VoidCallback? onClockTap,
-    bool alerts = true,
     bool developerFigures = true,
   }) {
     final st = widget.uiState;
@@ -394,7 +392,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                     child: CircularAlert(uiState: st, scale: scale, besideDeveloperUi: developerFigures && st.developerUiRight),
                   ),
                 ),
-                if (alerts) AlertRenderer(uiState: st, scale: scale, besideDeveloperUi: true),
+                if (developerFigures || !isFullAlert(st))
+                  AlertRenderer(uiState: st, scale: scale, besideDeveloperUi: developerFigures),
                 DriverFace(uiState: st, scale: scale, lift: lift),
               ],
             ),

@@ -169,10 +169,24 @@ void main() {
     expect(model(tester), '–');
   });
 
-  testWidgets('an alert covers the whole width, not only the small camera, and shows once', (tester) async {
-    await show(tester, createMockUIState(alertText1: 'TAKE CONTROL', alertText2: 'now', alertSize: 2, alertStatus: 2));
-    expect(find.text('TAKE CONTROL'), findsOneWidget);
-    expect(tester.getCenter(find.text('TAKE CONTROL')).dx, closeTo(960, 2));
+  for (final size in const [Size(1920, 1080), Size(1024, 600), Size(800, 1700)]) {
+    testWidgets('a small or mid alert is on the small camera, clear of the cards, at ${size.width.round()} wide', (tester) async {
+      for (final alertSize in [1, 2]) {
+        await show(tester, createMockUIState(alertText1: 'Turning Right', alertText2: 'now', alertSize: alertSize), size: size);
+        expect(find.text('Turning Right'), findsOneWidget);
+        final banner = tester.getRect(find.ancestor(of: find.text('Turning Right'), matching: find.byType(Container)).first);
+        final camera = tester.getRect(find.byKey(const ValueKey('detailsCamera')));
+        expect(camera.contains(banner.topLeft) && camera.contains(banner.bottomRight), isTrue);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
+  testWidgets('a full alert covers the whole screen, and shows once', (tester) async {
+    await show(tester, createMockUIState(alertText1: 'TAKE CONTROL IMMEDIATELY', alertText2: 'now', alertSize: 3, alertStatus: 2));
+    final text = find.text('TAKE CONTROL IMMEDIATELY');
+    expect(text, findsOneWidget);
+    expect(tester.getSize(find.ancestor(of: text, matching: find.byType(Container)).first), const Size(1920, 1080));
   });
 
   test('sizes follow the smaller side of the screen', () {

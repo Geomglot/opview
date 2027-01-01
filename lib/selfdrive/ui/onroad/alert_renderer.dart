@@ -39,6 +39,9 @@ const _alertColors = {
   _statusCritical: Color(0xF1C92231),
 };
 
+/// an alert that covers the whole screen, such as TAKE CONTROL IMMEDIATELY
+bool isFullAlert(UIState st) => st.alertSize == _sizeFull;
+
 /// how far above the bottom of the content a small or mid alert reaches, in comma 3X pixels;
 /// 0 with no alert, or a full alert (which covers the screen)
 double classicAlertTop(UIState st) {

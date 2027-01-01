@@ -128,8 +128,8 @@ class DetailsView extends StatelessWidget {
               builder: (_) => _Cards(st: uiState, k: k, camera: camera, upright: size.height > size.width, clockMode: clockMode, onClockTap: onClockTap, onSwitchView: onSwitchView),
             ),
           ),
-          // over the whole screen, not only the small camera, so a warning is never missed
-          AlertRenderer(uiState: uiState, scale: min(size.height, size.width) / 1080),
+          // a full alert covers the whole screen, so it is never missed; the others are on the small camera, clear of the cards
+          if (isFullAlert(uiState)) AlertRenderer(uiState: uiState, scale: min(size.height, size.width) / 1080),
         ]),
       );
     });
