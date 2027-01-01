@@ -38,7 +38,7 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
   // and the driver has not turned it off in Settings
   bool? _pipOffered;
 
-  // the view goes in the connection log: what is on the screen can matter to the Wi-Fi (signal_test.dart)
+  // the view goes in the connection log: what is on the screen can matter to the Wi-Fi (details/rv.dart)
   OnroadLayout? _loggedView;
 
   void _logView() {
