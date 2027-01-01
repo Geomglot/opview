@@ -6,13 +6,14 @@ from pathlib import Path
 from typing import Callable
 
 from . import render, ssh_source
+from .archive import ArchiveSource
 from .logs import SegmentIndex, index_segment
 from .meter import Meter, megabytes
 from .sources import FULL_FILES as FULL, LOGS_FILES as LOGS, QUICK_FILES as QUICK, ConnectSource, DeviceSource, SourceError, incomplete_marker
 from .timeline import FPS, SEGMENT_MS, FramePos, RangeError, RouteTimeline, resolve_range, zone_for
 
 
-ASK_SEGMENTS_HOME = 30  # the comma on this network copies quickly, so it takes a long range to be worth asking about
+ASK_SEGMENTS_HOME = 30  # the comma on this network, or an archive folder, copies quickly, so it takes a long range to be worth asking about
 ASK_SEGMENTS_AWAY = 5  # comma Connect, or the comma through comma's server
 
 
@@ -20,6 +21,7 @@ ASK_SEGMENTS_AWAY = 5  # comma Connect, or the comma through comma's server
 class Sources:
   device: DeviceSource
   connect: ConnectSource | None = None
+  archive: ArchiveSource | None = None  # the user's own folders of drives, on a NAS or a disk
   added: dict[str, ConnectSource] = field(default_factory=dict)  # someone else's public drives, by route
   # the comma through comma's server (comma prime), when it may be used: see choose_files
   through_server: Callable[[], DeviceSource | None] | None = None
@@ -30,19 +32,31 @@ class Sources:
   # how many segments still to fetch make the user be asked first: (from the comma on this network, from anywhere else),
   # as the user set them in App settings; 0 for never
   ask_segments: Callable[[], tuple[int, int]] = lambda: (ASK_SEGMENTS_HOME, ASK_SEGMENTS_AWAY)
+  on_device: dict[str, list[int]] = field(default_factory=dict)  # what the comma on this network had at the last listing
 
   def listed(self) -> dict[str, tuple[object, list[int]]]:
-    """route -> (source, segments). The comma wins over Connect for a route both have, since it has the full files."""
+    """route -> (source, segments). For a route several have, the comma wins, since it has the full files, then the
+    archive, then Connect. But the comma deletes a long drive a minute at a time: where the archive has more of it, the
+    archive wins."""
     out: dict[str, tuple[object, list[int]]] = {}
     if self.connect is not None and self.connect.available():
       try:
         out.update({r: (self.connect, s) for r, s in self.connect.routes().items()})
       except SourceError:
         pass
+    archived: dict[str, list[int]] = {}
+    if self.archive is not None and self.archive.available():
+      try:
+        archived = self.archive.routes()
+        out.update({r: (self.archive, s) for r, s in archived.items()})
+      except SourceError:
+        pass
     try:
-      out.update({r: (self.device, s) for r, s in self.device.routes().items()})
+      self.on_device = self.device.routes()
+      out.update({r: (self.device, s) for r, s in self.on_device.items() if len(s) >= len(archived.get(r, []))})
       self.local_reachable = True
     except SourceError:
+      self.on_device = {}
       self.local_reachable = False
       if not out:
         raise
@@ -99,7 +113,8 @@ def resolve(sources: Sources, cache: Path, route: str, start_segment: int | None
   except SourceError as e:
     raise RangeError(str(e))
   if not found:
-    raise RangeError(f"{route} is on neither the comma nor comma Connect")
+    raise RangeError(f"{route} is on neither the comma nor comma Connect"
+                     + (", nor in the archive folders" if sources.archive is not None and sources.archive.available() else ""))
   source, segments = found
   for number in (start_segment, end_segment):
     if number is not None and segments and number not in segments:
@@ -190,13 +205,16 @@ def choose_files(r: Resolved, sources: Sources, needed: list[int], detail: str, 
   [allow_server] False leaves out the comma through comma's server, as when the user said not to copy that way now."""
   candidates = [r.source]
   public = getattr(r.source, "public", False)  # someone else's drive: neither of this user's own sources has it
-  for other in () if public else (sources.device, sources.connect):
+  archive = sources.archive if sources.archive is not None and sources.archive.available() else None
+  for other in () if public else (sources.device, archive, sources.connect):
     if other is None or other is r.source:
       continue
     try:
-      # the comma only counts if it is reachable and has this drive; Connect is checked by its own file list
-      if other is sources.device and sources.listed().get(r.route, (None, []))[0] is not other:
-        continue
+      # the comma only counts if it is reachable and has this part of the drive; the others are checked by their files
+      if other is sources.device:
+        sources.listed()
+        if not set(needed) <= set(sources.on_device.get(r.route, [])):
+          continue
     except SourceError:
       continue
     candidates.append(other)
@@ -229,7 +247,7 @@ def choose_files(r: Resolved, sources: Sources, needed: list[int], detail: str, 
           return source, name
       except SourceError:
         continue
-  raise SourceError("neither the comma nor comma Connect has the files for this drive")
+  raise SourceError("neither the comma nor comma Connect has the files for this drive" + (", nor do the archive folders" if archive else ""))
 
 
 def _may_copy_through_server(r: Resolved, sources: Sources, source: DeviceSource, needed: list[int], earlier: int | None,
@@ -282,7 +300,7 @@ def _here(cache: Path, route: str, s: int, n: str) -> bool:
 
 
 def _where(source) -> str:
-  return "comma Connect" if source.name == "connect" else "the comma" if source.name == "device" else source.name
+  return {"connect": "comma Connect", "device": "the comma", "archive": "the archive"}.get(source.name, source.name)
 
 
 def _many_to_fetch(sources: Sources, source, cache: Path, route: str, files: list[tuple[int, str]]) -> tuple[int, str] | None:
@@ -290,7 +308,7 @@ def _many_to_fetch(sources: Sources, source, cache: Path, route: str, files: lis
   the user said to be asked about for this source; None when it is fewer. What is here already does not count: a range
   fetched before, or partly before a Cancel, is not asked about again for that part."""
   home, away = getattr(sources, "ask_segments", lambda: (ASK_SEGMENTS_HOME, ASK_SEGMENTS_AWAY))()
-  limit = home if source.name == "device" else away
+  limit = home if source.name in ("device", "archive") else away
   to_fetch = [(s, n) for s, n in files if not _here(cache, route, s, n)]
   segments = sorted({s for s, _ in to_fetch})
   if limit <= 0 or len(segments) < limit:

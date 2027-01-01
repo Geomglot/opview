@@ -9,6 +9,7 @@ RouteInfo drive(
         int last = 9,
         bool onDevice = false,
         bool onConnect = true,
+        bool onArchive = false,
         String? date = '2026-11-05',
         String? from = 'Toronto',
         String? to = 'Oakville',
@@ -23,6 +24,7 @@ RouteInfo drive(
       'last': last,
       'on_device': onDevice,
       'on_connect': onConnect,
+      'on_archive': onArchive,
       'local_date': date,
       'start_place': from,
       'end_place': to,
@@ -76,6 +78,9 @@ void main() {
     const comma = DriveFilter(sources: {DriveSource.comma});
     expect(shows(comma, drive(onDevice: true, onConnect: false)), isTrue);
     expect(shows(comma, drive(onDevice: false)), isFalse);
+    const archive = DriveFilter(sources: {DriveSource.archive});
+    expect(shows(archive, drive(onArchive: true, onConnect: false)), isTrue);
+    expect(shows(archive, drive()), isFalse);
     const either = DriveFilter(sources: {DriveSource.comma, DriveSource.computer});
     expect(shows(either, drive(onDevice: false, stored: 'quick')), isTrue);
     expect(shows(either, drive(onDevice: false)), isFalse);

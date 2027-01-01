@@ -24,6 +24,10 @@ class _AdminPageState extends State<AdminPage> {
   final _host = TextEditingController();
   final _token = TextEditingController();
   final _folder = TextEditingController();
+  final _archive = TextEditingController();
+  List<Map<String, dynamic>> _archives = []; // {path, drives, error}; the last two null until each has been looked at
+  bool _archiveBusy = false;
+  String? _archiveError;
   final _askHome = TextEditingController(), _askAway = TextEditingController();
   String? _askError;
   String? _hostResult;
@@ -58,7 +62,13 @@ class _AdminPageState extends State<AdminPage> {
 
   Future<void> _load() async {
     try {
-      _show(await widget.api.settings());
+      final s = await widget.api.settings();
+      _show(s);
+      final paths = (s['archives'] as List? ?? const []).cast<String>();
+      if (_archives.isEmpty && paths.isNotEmpty) {
+        setState(() => _archives = [for (final p in paths) {'path': p}]);
+        _checkArchives(); // can take a while for a NAS that is not there; the page does not wait for it
+      }
     } catch (e) {
       setState(() => _error = '$e');
     }
@@ -126,14 +136,62 @@ class _AdminPageState extends State<AdminPage> {
 
   // the computer's own folder dialog; no plugin needed. On Windows and Linux the app's window code opens it
   // (windows/runner/flutter_window.cpp, linux/runner/my_application.cc)
-  Future<void> _chooseFolder() async {
+  Future<String?> _pickFolder(String prompt) async {
     if (Platform.isWindows || Platform.isLinux) {
-      final chosen = await const MethodChannel('oprivview/window').invokeMethod<String>('chooseFolder');
-      if (chosen != null) await _change({'output_dir': chosen});
+      return const MethodChannel('oprivview/window').invokeMethod<String>('chooseFolder', prompt);
+    }
+    final r = await Process.run('osascript', ['-e', 'POSIX path of (choose folder with prompt "$prompt")']);
+    return r.exitCode == 0 ? (r.stdout as String).trim() : null;
+  }
+
+  Future<void> _chooseFolder() async {
+    final chosen = await _pickFolder('Save clips in');
+    if (chosen != null) await _change({'output_dir': chosen});
+  }
+
+  Future<void> _checkArchives({bool again = false}) async {
+    setState(() => _archiveBusy = true);
+    try {
+      final now = await widget.api.checkArchives(again: again);
+      if (mounted) setState(() => _archives = now.cast<Map<String, dynamic>>());
+    } catch (e) {
+      if (mounted) setState(() => _archiveError = '$e');
+    } finally {
+      if (mounted) setState(() => _archiveBusy = false);
+    }
+  }
+
+  Future<void> _chooseArchive() async {
+    final chosen = await _pickFolder('Folder with drives');
+    if (chosen == null) return;
+    _archive.text = chosen;
+    await _addArchive();
+  }
+
+  Future<void> _addArchive() async {
+    setState(() {
+      _archiveBusy = true;
+      _archiveError = null;
+    });
+    try {
+      await widget.api.addArchive(_archive.text);
+      _archive.clear();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _archiveError = '$e';
+          _archiveBusy = false;
+        });
+      }
       return;
     }
-    final r = await Process.run('osascript', ['-e', 'POSIX path of (choose folder with prompt "Save clips in")']);
-    if (r.exitCode == 0) await _change({'output_dir': (r.stdout as String).trim()});
+    await _checkArchives();
+  }
+
+  Future<void> _removeArchive(String path) async {
+    setState(() => _archiveError = null);
+    await widget.api.removeArchive(path);
+    await _checkArchives();
   }
 
   Future<void> _clearCache() async {
@@ -141,8 +199,8 @@ class _AdminPageState extends State<AdminPage> {
         context: context,
         builder: (c) => AlertDialog(
               title: const Text('Clear stored drives?'),
-              content: const Text('Drives are downloaded again when next used. A drive that has since been deleted from the comma '
-                  'and comma Connect cannot be brought back. Your finished MP4 clips are not touched.'),
+              content: const Text('Drives are downloaded again when next used. A drive that has since been deleted from the comma, '
+                  'your archive folders and comma Connect cannot be brought back. Your finished MP4 clips are not touched.'),
               actions: [
                 TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Keep them')),
                 FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Clear')),
@@ -266,6 +324,47 @@ class _AdminPageState extends State<AdminPage> {
     ]);
   }
 
+  Widget _archiveSection() => _section('Archive folders', [
+        _note('Folders of your own with older drives in them: on a NAS, a USB disk or $_thisComputer. Add more than one if '
+            'the logs and the full video are kept apart. Drives are only ever read from them.'),
+        _note('For a NAS, connect to it in ${switch (Platform.operatingSystem) {
+          'windows' => 'File Explorer',
+          'macos' => 'Finder',
+          _ => 'the file manager',
+        }} first and have $_thisComputer remember the password. The app never sees it.'),
+        for (final a in _archives)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(a['path'] as String),
+            subtitle: a['error'] != null
+                ? Text(a['error'] as String, style: const TextStyle(color: Colors.orangeAccent))
+                : Text(a['drives'] == null ? 'Looking...' : '${a['drives']} ${a['drives'] == 1 ? 'drive' : 'drives'}'),
+            trailing: IconButton(
+                tooltip: 'Remove from the list',
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: _archiveBusy ? null : () => _removeArchive(a['path'] as String)),
+          ),
+        Row(children: [
+          Expanded(
+              child: TextField(
+                  key: const ValueKey('archiveFolder'),
+                  controller: _archive,
+                  onSubmitted: (_) => _addArchive(),
+                  decoration: const InputDecoration(labelText: 'Folder to add', isDense: true))),
+          const SizedBox(width: 12),
+          TextButton(onPressed: _archiveBusy ? null : _chooseArchive, child: const Text('Choose folder...')),
+          TextButton(onPressed: _archiveBusy ? null : _addArchive, child: const Text('Add')),
+        ]),
+        if (_archives.any((a) => a['error'] != null))
+          Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                  onPressed: _archiveBusy ? null : () => _checkArchives(again: true), child: const Text('Connect again'))),
+        if (_archiveBusy) _note('Looking...'),
+        if (_archiveError != null) _note(_archiveError!, color: Colors.redAccent),
+      ]);
+
   Widget _outputSection() => _section('Where clips are saved', [
         Row(children: [
           Expanded(
@@ -325,7 +424,7 @@ class _AdminPageState extends State<AdminPage> {
         _note('Before copying a drive, the app asks first if this many segments (about a minute of drive each) or more are '
             'not on this computer yet. 0 never asks. Fetching shows the time left either way, and can be cancelled.'),
         _askRow('From comma Connect, or through comma\'s server', _askAway),
-        _askRow('From the comma on this network', _askHome),
+        _askRow('From the comma on this network, or an archive folder', _askHome),
         Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _saveAsk, child: const Text('Save')))),
@@ -361,6 +460,7 @@ class _AdminPageState extends State<AdminPage> {
                         _sshSection(s),
                         _tokenSection(s),
                         _awaySection(s),
+                        _archiveSection(),
                         _outputSection(),
                         _storageSection(s),
                         _askSection(),

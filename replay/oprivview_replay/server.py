@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import uvicorn
@@ -17,6 +18,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from . import admin, folders, jobs, params, places, render, ssh_source, sun
+from .archive import ArchiveSource, Folder, how_to_connect
 from .settings import Settings, default_file as settings_file
 from .uploads import UploadRequests
 from .sources import FULL_FILES, LOGS_FILES, QUICK_FILES, ConnectSource, DeviceSource, SourceError, incomplete_marker, parse_drive_ref
@@ -57,6 +59,14 @@ class SettingsChange(BaseModel):
 
 class Address(BaseModel):
   address: str
+
+
+class ArchivePath(BaseModel):
+  path: str
+
+
+class ArchiveCheck(BaseModel):
+  again: bool = False
 
 
 class Token(BaseModel):
@@ -157,7 +167,8 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
       return f"Asked the comma to upload the full files to comma Connect when it is next online.{gone}"
     return f"Asked the comma to upload the full files to comma Connect, on an unmetered connection.{gone}"
 
-  sources = jobs.Sources(DeviceSource(host or settings["host"]), connect, through_server=through_server,
+  archive = ArchiveSource([Folder(**f) for f in settings["archives"]])
+  sources = jobs.Sources(DeviceSource(host or settings["host"]), connect, archive, through_server=through_server,
                          request_upload=request_upload,
                          ask_segments=lambda: (settings["ask_segments_home"], settings["ask_segments_away"]))
   public_sources: dict[str, ConnectSource] = {}
@@ -176,7 +187,7 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
 
   @app.get("/routes")
   def routes():
-    """one row per drive, newest first, from the comma and comma Connect together"""
+    """one row per drive, newest first, from the comma, the archive folders and comma Connect together"""
     rows: dict[str, dict] = {}
     problems = []
     device_up = False
@@ -190,6 +201,18 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
     except SourceError as e:
       away = str(e)
     metric = sources.device.is_metric() if device_up else None
+    archive_up = False
+    if archive.available():
+      try:
+        for route, info in archive.listing().items():
+          row = rows.setdefault(route, {"route": route, "on_device": False, "on_connect": False, **info})
+          row["on_archive"] = True
+          if len(info["segments"]) > len(row["segments"]):  # the comma has deleted some of it: see jobs.Sources.listed
+            row.update(segments=info["segments"], start_ms=info["start_ms"])
+        archive_up = True
+      except SourceError:
+        pass  # said below
+      problems += archive.problems
     connect_up = False
     if sources.connect is not None and sources.connect.available():
       try:
@@ -204,8 +227,10 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
       # and keep ssh's own words for the log
       print(f"the comma on this network did not answer: {away}", file=sys.stderr)
       if connect_up:
-        problems.insert(0, "The comma is not on this network, so the drives are listed from comma Connect."
+        problems.insert(0, f"The comma is not on this network, so the drives are listed from {'the archive and ' if archive_up else ''}comma Connect."
                         + (" With comma prime, full detail comes from the comma through comma's server." if settings["via_server"] else ""))
+      elif archive_up:
+        problems.insert(0, "The comma is not on this network, so the drives are listed from the archive.")
       else:
         problems.insert(0, away)
     problems += _add_public_rows(rows)
@@ -465,7 +490,47 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
             "key": admin.key_info(), "cache_bytes": admin.cache_size(cache), "cache_path": str(cache),
             "test_versions": settings["test_versions"], "via_server": settings["via_server"],
             "keep_on_connect": settings["keep_on_connect"], "ask_segments_home": settings["ask_segments_home"],
-            "ask_segments_away": settings["ask_segments_away"]}
+            "ask_segments_away": settings["ask_segments_away"], "archives": [f.path for f in archive.folders]}
+
+  def _check_archive(folder: Folder, again: bool) -> dict:
+    """{path, drives, error}"""
+    try:
+      return {"path": folder.path, "drives": len(archive.look_in(folder, again)), "error": None}
+    except SourceError as e:
+      return {"path": folder.path, "drives": None, "error": f"{e}. {how_to_connect()}." if folder.address else str(e)}
+
+  def _save_archives(folders: list[Folder]) -> None:
+    archive.folders = folders
+    settings.update(archives=[f.saved() for f in folders])
+
+  @app.post("/settings/archives/check")
+  def check_archives(c: ArchiveCheck):
+    """how each folder is now; with [again], a share that would not connect before is tried once more"""
+    with ThreadPoolExecutor(8) as pool:
+      return list(pool.map(lambda f: _check_archive(f, c.again), archive.folders))
+
+  @app.post("/settings/archives/add")
+  def add_archive(a: ArchivePath):
+    if not a.path.strip():
+      raise HTTPException(422, "Choose a folder first.")
+    if "://" in a.path:
+      raise HTTPException(422, f"That is a network address. {how_to_connect()}, and then choose the folder.")
+    folder = Folder.chosen(a.path)
+    found = _check_archive(folder, True)
+    if found["error"]:
+      raise HTTPException(422, found["error"] if folder.address else f"{found['error']}. If it is on a NAS: {how_to_connect()}.")
+    if not found["drives"]:
+      raise HTTPException(422, f"No drives were found in {folder.path}. It should hold folders named as on the comma, such as "
+                          "0000005a--f16da7af40--0, or the realdata folder or device folder they are in.")
+    if folder.path not in [f.path for f in archive.folders]:
+      _save_archives([*archive.folders, folder])
+    return found
+
+  @app.post("/settings/archives/remove")
+  def remove_archive(a: ArchivePath):
+    """only takes it off the list; nothing in the folder is touched"""
+    _save_archives([f for f in archive.folders if f.path != a.path])
+    return {"ok": True}
 
   @app.put("/settings")
   def put_settings(c: SettingsChange):

@@ -33,10 +33,10 @@ class ParamSpec {
 class RouteInfo {
   final String route;
   final int first, last;
-  final bool onDevice, onConnect;
+  final bool onDevice, onConnect, onArchive;
   final String? localStart;
   final double? km;
-  /// 'full' when the comma or Connect has everything, 'logs' for the full log with the small video, 'quick' for the
+  /// 'full' when the comma, an archive folder or Connect has everything, 'logs' for the full log with the small video, 'quick' for the
   /// small files only, 'small' for a drive on Connect whose files have not been looked at yet
   final String detail;
   /// the towns it started and ended in, when they are known
@@ -57,6 +57,7 @@ class RouteInfo {
         last = j['last'],
         onDevice = j['on_device'] == true,
         onConnect = j['on_connect'] == true,
+        onArchive = j['on_archive'] == true,
         localStart = j['local_start'] as String?,
         km = (j['km'] as num?)?.toDouble(),
         detail = j['detail'] as String? ?? 'full',
@@ -147,6 +148,14 @@ class StudioApi {
   Future<Map<String, dynamic>> changeSettings(Map<String, Object?> changes) async => await _call('PUT', '/settings', changes);
 
   Future<Map<String, dynamic>> checkHost(String address) async => await _call('POST', '/settings/check-host', {'address': address});
+
+  /// how each archive folder is now: {path, drives, error}; [again] has one that would not connect tried once more
+  Future<List<dynamic>> checkArchives({bool again = false}) async => await _call('POST', '/settings/archives/check', {'again': again});
+
+  /// throws [StudioError] when the folder cannot be read or has no drives in it
+  Future<void> addArchive(String path) async => await _call('POST', '/settings/archives/add', {'path': path});
+
+  Future<void> removeArchive(String path) async => await _call('POST', '/settings/archives/remove', {'path': path});
 
   Future<List<dynamic>> findComma() async => await _call('POST', '/settings/find-comma', {});
 

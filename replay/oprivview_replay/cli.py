@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import jobs, params
 from . import folders
+from .archive import ArchiveSource, Folder
 from .sources import ConnectSource, DeviceSource, SourceError
 from .timeline import RangeError
 
@@ -34,7 +35,7 @@ else:
 def build_parser() -> argparse.ArgumentParser:
   p = argparse.ArgumentParser(prog="oprivview-replay", description="Render a drive as an MP4 of the GeoRivView screen.")
   p.add_argument("route", nargs="?", help="route name, such as 0000005a--f16da7af40")
-  p.add_argument("--list", action="store_true", help="list the routes on the comma")
+  p.add_argument("--list", action="store_true", help="list the drives that can be had")
   p.add_argument("--start-segment", type=int, help="first segment to include")
   p.add_argument("--end-segment", type=int, help="last segment to include")
   p.add_argument("--from", dest="start_time", help="start, as local time where the drive happened: HH:MM[:SS]")
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
   p.add_argument("--output", "-o", type=Path, help="MP4 to write; default <route>.mp4")
   p.add_argument("--dry-run", action="store_true", help="show the range without fetching video or rendering")
   p.add_argument("--host", default="comma", help="SSH host of the comma")
+  p.add_argument("--archive", action="append", default=[], help="a folder with drives in it, as on a NAS; can be given more than once")
   p.add_argument("--no-connect", action="store_true", help="do not use comma Connect")
   p.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="where downloaded drives are kept")
   p.add_argument("--app", type=Path, default=DEFAULT_APP, help="the built renderer")
@@ -51,7 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
   args = build_parser().parse_args(argv)
-  sources = jobs.Sources(DeviceSource(args.host), None if args.no_connect else ConnectSource())
+  sources = jobs.Sources(DeviceSource(args.host), None if args.no_connect else ConnectSource(),
+                         ArchiveSource([Folder.chosen(a) for a in args.archive]))
   if args.list:
     try:
       for route, (source, segments) in sorted(sources.listed().items(), reverse=True):

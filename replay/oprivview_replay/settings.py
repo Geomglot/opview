@@ -16,6 +16,7 @@ DEFAULTS: dict = {
   "host": "comma",  # how to reach the comma over SSH: a name from ~/.ssh/config or an address
   "dongle": None,  # which device on the comma account; None means the first one the account owns
   "output_dir": None,  # None means the Movies folder (Videos on Windows and Linux)
+  "archives": [],  # folders of the user's own with drives in them, as archive.Folder.saved gives them
   "added": [],  # public drives and devices of other people: "dongle|route" or "dongle"
   "test_versions": True,  # whether the app's updater offers test versions (pre-releases) as well as final ones
   "keep_on_connect": True,  # when the full files come from the comma away from this network, or cannot, ask it to put them on Connect

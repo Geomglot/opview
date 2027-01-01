@@ -4,7 +4,7 @@
 import 'package:opview/studio/studio_api.dart';
 
 /// where a drive can be had from
-enum DriveSource { comma, connect, computer }
+enum DriveSource { comma, archive, connect, computer }
 
 /// what the replay can show of it: the full camera, or only the small video
 enum DriveDetail { full, small }
@@ -129,6 +129,7 @@ class DriveFilter {
     }
     if (sources.isNotEmpty &&
         !((sources.contains(DriveSource.comma) && r.onDevice) ||
+            (sources.contains(DriveSource.archive) && r.onArchive) ||
             (sources.contains(DriveSource.connect) && r.onConnect) ||
             (sources.contains(DriveSource.computer) && r.stored != null))) {
       return false;

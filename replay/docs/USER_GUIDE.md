@@ -18,16 +18,17 @@ and for reaching the comma away from home, your own comma prime subscription.
 
 ## Getting your drives into the app
 
-The app can read drives from four places. You only need one.
+The app can read drives from five places. You only need one.
 
 | Source | What you need | What you get |
 | --- | --- | --- |
 | Your comma, over your local network | The comma on the same network as your computer, and SSH set up | Full detail, while the drive is still on the comma |
+| Archive folders of your own, on a NAS, a USB disk or your computer | Drives copied there from the comma | Whatever you copied, also after the comma has deleted the drive |
 | comma Connect | A comma Connect token | Whatever Connect keeps, usually the small files |
 | Your comma, through comma's server | comma prime, a Connect token, SSH set up, and the comma online | Full detail, when the comma is not on your network |
 | Other people's public drives | Nothing but a link | Usually the log and small video |
 
-The gear above the drive list opens **App settings**, where you set up the first two.
+The gear above the drive list opens **App settings**, where you set up the first three.
 
 ### Connecting to your comma
 
@@ -49,6 +50,31 @@ The gear above the drive list opens **App settings**, where you set up the first
 
 If you have more than one device on your account, you can choose which one to use. Tokens expire. The app tells you when it
 needs a new one.
+
+### Using an archive of older drives
+
+If you copy drives from your comma to a NAS, a USB disk or a folder on your computer, the app can play them from there.
+
+1. For a NAS, connect to it once outside the app, and have the computer remember the name and password if it needs them.
+   The app never sees the password.
+   - On a Mac: in Finder, **Go**, **Connect to Server**, and keep the password in the keychain.
+   - On Windows: in File Explorer, open `\\server\share`, with **Remember my credentials** ticked. A drive letter works too.
+   - On Linux: open the share in the file manager and choose to remember the password, or have the system mount it.
+2. In App settings, under **Archive folders**, press **Choose folder...**, or type the folder and press **Add**. On
+   Windows you can type `\\server\share`.
+
+The folders in the archive must be named as on the comma, one for each segment, such as `0000005a--f16da7af40--0`. Choose
+the folder they are in, or up to two levels above it if they are in `realdata` inside your device's folder. If the logs and
+the full video are in different places, add both: the app treats all your archive folders as one.
+
+- The app only reads the archive. Removing a folder from the list does not touch what is in it.
+- If a drive is in several places, the app uses the comma on your network first, then the archive, then comma Connect. If
+  the comma has deleted part of a drive, the app uses the archive.
+- When a NAS is not connected, a Mac or Linux computer is asked to connect it again with the password it has kept, and
+  Windows does so by itself. If that does not work, the app says so and carries on with the other places. **Connect
+  again** in App settings tries once more.
+- A drive's date comes from when its files were written, so copy them in a way that keeps their dates. A drive that comma
+  Connect no longer has shows no towns or distance.
 
 ### When the comma is not on your network
 
@@ -99,7 +125,7 @@ while the panel is hidden. **Clear all** removes every filter.
 | **Starts in**, **Ends in** | Starting or ending in a town whose name contains what you type, such as `toron` |
 | **Length** | With this many segments (minutes), from the first number to the second. Leave one end empty for no limit |
 | **Distance** | This long, in km or miles as your comma is set |
-| **Available from** | On the comma, on comma Connect, or already on this computer, so they play without fetching anything. Tick more than one for drives in any of them |
+| **Available from** | On the comma, in your archive, on comma Connect, or already on this computer, so they play without fetching anything. Tick more than one for drives in any of them |
 | **Detail** | With the full camera video, or with only the small video |
 | **Time of day** | Started between sunrise and sunset (**Day**) or after dark (**Night**) where the drive was |
 | **Drives** | Yours, or public drives you added by hand |
@@ -140,7 +166,7 @@ cannot tell about: with a town set, for example, a drive with no known town is n
 
 ### Detail
 
-- **Full detail** uses the complete log and full camera video. It is the best, and needs the drive to be on your comma.
+- **Full detail** uses the complete log and full camera video. It is the best, and needs the drive to be on your comma or in your archive.
 - **Log and small video** draws the path and lane lines over a lower resolution picture. Public drives usually play this way.
 - **Quick detail** uses only the small files, so there is no path or lane lines, but the speed, assist state, clock, road name
   and steering readouts still work. Connect-only drives usually play this way.
@@ -150,15 +176,15 @@ The wide camera is only available in full detail.
 
 ## Fetching the files
 
-Before it can check, preview or render a range, the app copies what it needs to your computer, from the comma or
-comma Connect: first a small log of each segment in the range, then the video and logs of the range. It keeps what it
+Before it can check, preview or render a range, the app copies what it needs to your computer, from the comma,
+your archive or comma Connect: first a small log of each segment in the range, then the video and logs of the range. It keeps what it
 has copied, so the same drive is quicker the next time.
 
 - If either copy needs many segments that are not on your computer yet, the app asks first, and says how much that is
   when it can tell. Press **Fetch** to go ahead, or **Cancel**, for example if you left **End** empty by mistake and the
   range is the whole drive.
 - How many is "many" is set in App settings, under **Long fetches**: 5 segments or more from comma Connect or through
-  comma's server, and 30 or more from the comma on your network, which copies much faster. 0 means never ask.
+  comma's server, and 30 or more from the comma on your network or your archive, which copy much faster. 0 means never ask.
 - While it fetches, the line under the progress bar shows how much has arrived and about how long the rest will take.
   The time left follows how fast the files have come over the last half minute, so it settles after the first few
   seconds.
@@ -230,9 +256,10 @@ settings. Your settings and stored drives are kept. The **?** menu also shows wh
 
 ## Known limits in this version
 
-- A drive deleted from the comma is available only as what Connect kept. The full files are on Connect only if they were
+- A drive deleted from the comma is available only as what Connect or your own archive kept. The full files are on Connect only if they were
   uploaded before the comma deleted them (see [A copy on comma Connect for later](#a-copy-on-comma-connect-for-later)).
-- The app cannot read logs you have already copied to your computer yet.
+- Logs you have copied to your computer can only be read if their folders are named as on the comma (see
+  [Using an archive of older drives](#using-an-archive-of-older-drives)).
 - About one drive in six has no position from Connect, so it shows no town name unless its logs are already stored.
 - The Automatic wide camera rule has not yet been checked on a real experimental mode drive.
 - The GeoRivView app takes a second or two to change cameras while driving. The replay changes at once.

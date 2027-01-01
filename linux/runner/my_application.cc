@@ -29,10 +29,10 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 
 // the computer's own save and folder pickers (through the desktop's portal where there is one), as the Mac uses its own
 // through osascript and Windows its own in flutter_window.cpp. The save picker asks before replacing a file. Nothing
-// chosen gives no value.
+// chosen gives no value. [name] is the file name to suggest, or for a folder what the picker says it is for.
 static FlValue* choose_file(GtkWindow* owner, gboolean folder, const gchar* name) {
   GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
-      folder ? "Save clips in" : "Save the MP4 as", owner,
+      folder ? (name != nullptr ? name : "Save clips in") : "Save the MP4 as", owner,
       folder ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER : GTK_FILE_CHOOSER_ACTION_SAVE, folder ? "Choose" : "Save", "Cancel");
   GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
   // start in Videos, where a clip goes when no file is chosen

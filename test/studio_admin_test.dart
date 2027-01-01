@@ -40,6 +40,24 @@ class FakeApi extends StudioApi {
         {'address': '10.0.0.5', 'comma': false, 'dongle': null},
       ];
 
+  final archives = <Map<String, dynamic>>[];
+  final askedAgain = <bool>[];
+
+  @override
+  Future<List<dynamic>> checkArchives({bool again = false}) async {
+    askedAgain.add(again);
+    return [...archives];
+  }
+
+  @override
+  Future<void> addArchive(String path) async {
+    if (path == '/empty') throw StudioError('No drives were found in /empty.');
+    archives.add({'path': path, 'drives': archives.length + 1, 'error': null});
+  }
+
+  @override
+  Future<void> removeArchive(String path) async => archives.removeWhere((a) => a['path'] == path);
+
   @override
   Future<Map<String, dynamic>> clearCache() async {
     cleared = true;
@@ -66,6 +84,8 @@ void main() {
   test('every kind of drive has a label', () {
     expect(detailLabel('logs'), 'Log and small video');
     expect(detailLabel('small'), 'On comma Connect');
+    expect(detailLabel('full'), 'Full detail (on the comma)');
+    expect(detailLabel('full', archived: true), 'Full detail (in the archive)');
   });
 
   test('a jump changes only what it says and keeps the rest of the job', () {
@@ -80,6 +100,37 @@ void main() {
     expect(moved.firstLines, ['p']);
     expect(moved.width, 1920);
     expect((job.clipOffset, job.framesBefore), (0, 0));
+  });
+
+  testWidgets('archive folders are added, said to be empty or out of reach, and removed', (tester) async {
+    final api = await open(tester);
+    Future<void> add(String path) async {
+      await tester.enterText(find.byKey(const ValueKey('archiveFolder')), path);
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'Add'));
+      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.pumpAndSettle();
+    }
+
+    await add('/empty');
+    expect(find.textContaining('No drives were found'), findsOneWidget);
+    await add('/Volumes/logs');
+    expect(find.textContaining('No drives were found'), findsNothing);
+    expect(find.text('1 drive'), findsOneWidget);
+    expect(find.text('Connect again'), findsNothing);
+
+    api.archives.add({'path': '/Volumes/video', 'drives': null, 'error': 'it cannot be read'});
+    await add('/Volumes/more');
+    expect(find.text('it cannot be read'), findsOneWidget);
+    await tester.ensureVisible(find.text('Connect again'));
+    await tester.tap(find.text('Connect again'));
+    await tester.pumpAndSettle();
+    expect(api.askedAgain.last, isTrue);
+
+    await tester.ensureVisible(find.byTooltip('Remove from the list').first);
+    await tester.tap(find.byTooltip('Remove from the list').first);
+    await tester.pumpAndSettle();
+    expect(find.text('/Volumes/logs'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the page says what state each thing is in', (tester) async {

@@ -108,9 +108,11 @@ bool FlutterWindow::OnCreate() {
       if (const auto* on = std::get_if<bool>(call.arguments())) SetFullScreen(*on);
       result->Success();
     } else if (method == "chooseSaveFile" || method == "chooseFolder") {
+      // for a file, the name to suggest; for a folder, what the dialog says it is for
       const auto* name = std::get_if<std::string>(call.arguments());
       bool folder = method == "chooseFolder";
-      auto chosen = ChooseFile(GetHandle(), folder, folder ? L"Save clips in" : L"Save the MP4 as", name ? Wide(*name) : L"");
+      auto chosen = ChooseFile(GetHandle(), folder, folder ? (name ? Wide(*name) : L"Save clips in") : L"Save the MP4 as",
+                               name ? Wide(*name) : L"");
       result->Success(chosen ? flutter::EncodableValue(*chosen) : flutter::EncodableValue());
     } else {
       result->NotImplemented();

@@ -109,8 +109,8 @@ class StudioPage extends StatefulWidget {
 const _window = MethodChannel('oprivview/window');
 
 /// what a drive in the list can show
-String detailLabel(String detail) => switch (detail) {
-      'full' => 'Full detail (on the comma)',
+String detailLabel(String detail, {bool archived = false}) => switch (detail) {
+      'full' => archived ? 'Full detail (in the archive)' : 'Full detail (on the comma)',
       'logs' => 'Log and small video',
       'quick' => 'Quick detail only',
       _ => 'On comma Connect',
@@ -485,7 +485,7 @@ class _StudioPageState extends State<StudioPage> {
           label('Distance'),
           between(_minDistance, _maxDistance, _metric == false ? 'miles' : 'km'),
           label('Available from'),
-          chips({DriveSource.comma: 'The comma', DriveSource.connect: 'comma Connect', DriveSource.computer: 'This computer'},
+          chips({DriveSource.comma: 'The comma', DriveSource.archive: 'Archive', DriveSource.connect: 'comma Connect', DriveSource.computer: 'This computer'},
               _filter.sources, (v) => _filter.copyWith(sources: v)),
           label('Detail'),
           chips({DriveDetail.full: 'Full camera', DriveDetail.small: 'Small video only'}, _filter.details,
@@ -880,7 +880,8 @@ class _StudioPageState extends State<StudioPage> {
                 if (r.localStart != null) r.route,
                 if (r.place != null) r.place!,
                 'segments ${r.first} to ${r.last}${r.km == null ? '' : ', ${distanceLabel(r.km!, _metric)}'}',
-                if (r.addedAs != null) 'Public drive: ${detailLabel(r.detail)}' else detailLabel(r.detail),
+                if (r.addedAs != null) 'Public drive: ${detailLabel(r.detail)}' else detailLabel(r.detail, archived: r.onArchive && !r.onDevice),
+                if (r.onArchive && (r.onDevice || r.detail != 'full')) 'In the archive',
               ].join('\n')),
               isThreeLine: r.localStart != null,
               trailing: r.addedAs == null

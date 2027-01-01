@@ -442,12 +442,14 @@ void main() {
     await tester.pump();
     expect(find.textContaining('shown'), findsNothing, reason: 'nothing filtered yet');
 
+    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Night'));
+    await tester.pump();
     await tester.tap(find.widgetWithText(FilterChip, 'Night'));
     await tester.pump();
     expect(find.text('1 of 2 shown'), findsOneWidget);
     // hidden, the filters still apply, and the button's badge says how many parts are set
     await tester.tap(find.byTooltip('Hide the filters'));
-    await tester.pump();
+    await tester.pumpAndSettle(); // the list, scrolled down for the chip above, comes back up
     expect(find.text('2026-10-30 12:00 EDT'), findsNothing);
     expect(find.text('2026-10-31 18:30 EDT'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
