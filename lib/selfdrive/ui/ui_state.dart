@@ -236,7 +236,7 @@ class UIState extends ChangeNotifier {
   static const leadRadarHold = Duration(seconds: 1);
 
   /// time source, replaceable in tests
-  DateTime Function() clock = DateTime.now;
+  DateTime Function() clock = () => appNow();  // in Replay, the time in the drive
 
   // longitudinalPlan
   bool allowThrottle = true;

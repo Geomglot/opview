@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opview/common/app_clock.dart';
 import 'package:opview/common/transformations.dart';
 import 'package:opview/selfdrive/ui/onroad/hud_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
@@ -218,6 +219,16 @@ void main() {
     );
     expect(full.zoom, closeTo(classic.zoom, 1e-9));
     expect(full.videoWidth, closeTo(classic.videoWidth, 1e-6));
+  });
+
+  test('the radar label goes by the time in the drive, which Replay sets, not by how long drawing takes', () {
+    var time = DateTime.utc(2026, 1, 1);
+    appNow = () => time;
+    addTearDown(() => appNow = DateTime.now);
+    final st = UIState()..applyRadarState({'leadOne': {'present': true, 'dRel': 40.0, 'vRel': 0.0, 'yRel': 0.0, 'radar': true}});
+    expect(st.leadRadarRecent, isTrue);
+    time = time.add(const Duration(milliseconds: 1100));
+    expect(st.leadRadarRecent, isFalse);
   });
 
   group('confidence', () {
