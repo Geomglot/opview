@@ -27,6 +27,7 @@ import 'package:opview/selfdrive/ui/onroad/developer_ui.dart';
 import 'package:opview/selfdrive/ui/onroad/driver_face.dart';
 import 'package:opview/selfdrive/ui/onroad/readouts.dart';
 import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
+import 'package:opview/selfdrive/ui/onroad/view_button.dart';
 import 'package:opview/selfdrive/ui/settings/settings_dialog.dart';
 import 'package:opview/services/app_settings.dart';
 
@@ -62,6 +63,9 @@ class AugmentedRoadView extends StatefulWidget {
   // address of the comma in use, for the settings menu
   final String? Function()? currentHost;
 
+  // shares the connection log, for the settings menu
+  final VoidCallback? onShareLog;
+
   // Android has shrunk the app to a picture-in-picture window: show PipLayout, no gestures
   final bool pip;
 
@@ -74,6 +78,7 @@ class AugmentedRoadView extends StatefulWidget {
     this.onSetManualHost,
     this.settings,
     this.currentHost,
+    this.onShareLog,
     this.pip = false,
   });
 
@@ -130,6 +135,10 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     _showPill(bottomBar: true);
   }
 
+  /// the button's view: the one not showing now
+  void _switchView(AppSettings settings) =>
+      settings.setLayout(settings.layout == OnroadLayout.detailed ? OnroadLayout.classic : OnroadLayout.detailed);
+
   void _showPill({required bool bottomBar}) {
     _pillTimer?.cancel();
     setState(() {
@@ -156,6 +165,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         final layout = settings?.layout ?? OnroadLayout.classic;
         final bottomBar = settings?.bottomBar ?? BottomBar.off;
         // a tap on the clock switches between 12 and 24 hour time
+        // not in Replay, which draws this same screen into a video
+        final onSwitchView = settings == null || widget.videoChild != null ? null : () => _switchView(settings);
         final onClockTap = settings == null ? null : () => settings.setClock24Hour(settings.clockMode != ClockMode.h24);
         // read by both views through UIState.shows
         widget.uiState.partChoices = settings?.parts ?? const {};
@@ -207,6 +218,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   uiState: widget.uiState,
                   clockMode: clockMode,
                   onClockTap: onClockTap,
+                  onSwitchView: onSwitchView,
                   cameraBuilder: (size) => Stack(
                     fit: StackFit.expand,
                     children: _commaScreen(
@@ -218,7 +230,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                     ),
                   ),
                 )
-              else
+              else ...[
                 ..._commaScreen(
                   Size(screenW, screenH),
                   speedLimitDisplay: speedLimitDisplay,
@@ -226,6 +238,14 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                   clockMode: clockMode,
                   onClockTap: onClockTap,
                 ),
+                if (onSwitchView != null)
+                  Positioned(
+                    // under the clock, beside the steering wheel
+                    top: 142 * scale,
+                    right: 262 * scale,
+                    child: ViewButton(to: OnroadLayout.detailed, unit: scale * 1.8, onTap: onSwitchView),
+                  ),
+              ],
 
               // connected, but the telemetry has stopped: the overlay is old until it
               // comes back or the session is rebuilt (connection_manager.dart)
@@ -395,6 +415,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
       comma: widget.uiState,
       host: widget.currentHost?.call(),
       hostIsManual: manualHost != null,
+      onShareLog: widget.onShareLog,
       onChangeHost: widget.onSetManualHost == null ? null : () => _showManualHostDialog(context),
       build: opviewBuild,
     );
@@ -655,7 +676,7 @@ class DataPausedTag extends StatelessWidget {
             ),
             SizedBox(width: 14 * scale),
             Text(
-              'Data paused \u00B7 reconnecting',
+              'Data paused \u00B7 waiting for the comma',
               style: TextStyle(color: Colors.white, fontSize: 30 * scale, fontWeight: FontWeight.w600, height: 1.0),
             ),
           ],

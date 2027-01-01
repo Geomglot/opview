@@ -401,7 +401,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.speedLimitDisplay, SpeedLimitDisplay.always);
 
-      await tester.tap(find.text('Detailed'));
+      await tester.tap(find.descendant(of: find.byType(SingleChildScrollView), matching: find.text('Detailed')));
       await tester.pumpAndSettle();
       expect(settings.layout, OnroadLayout.detailed);
     });

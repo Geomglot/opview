@@ -23,6 +23,7 @@ Future<void> showSettingsDialog(
   String? host,
   bool hostIsManual = false,
   VoidCallback? onChangeHost,
+  VoidCallback? onShareLog,
   String? build,
   Updater? updater,
 }) {
@@ -59,6 +60,7 @@ Future<void> showSettingsDialog(
                             Navigator.of(dialogContext).pop();
                             onChangeHost();
                           },
+                    onShareLog: onShareLog,
                     onClose: () => Navigator.of(dialogContext).pop(),
                     buildLabel: build,
                   ),
@@ -80,6 +82,7 @@ class _SettingsBody extends StatelessWidget {
   final String? host;
   final bool hostIsManual;
   final VoidCallback? onChangeHost;
+  final VoidCallback? onShareLog;
   final VoidCallback onClose;
   final String? buildLabel;
 
@@ -91,6 +94,7 @@ class _SettingsBody extends StatelessWidget {
     required this.host,
     required this.hostIsManual,
     required this.onChangeHost,
+    required this.onShareLog,
     required this.onClose,
     required this.buildLabel,
   });
@@ -202,10 +206,21 @@ class _SettingsBody extends StatelessWidget {
         if (buildName != null)
           Padding(
             padding: EdgeInsets.only(top: 9 * unit),
-            child: Text(
-              'GeoRivView · $buildName',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: const Color(0x66FFFFFF), fontSize: 8 * unit, height: 1.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    'GeoRivView · $buildName',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: const Color(0x66FFFFFF), fontSize: 8 * unit, height: 1.0),
+                  ),
+                ),
+                if (onShareLog != null) ...[
+                  SizedBox(width: 12 * unit),
+                  _button('Share connection log', onShareLog, key: const ValueKey('shareLog')),
+                ],
+              ],
             ),
           ),
       ],

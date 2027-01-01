@@ -11,6 +11,17 @@ enum TransportState {
   failed,
 }
 
+/// Totals since the connection was made, for the connection log and for telling a stalled data channel from a lost link
+class LinkStats {
+  final int packets;
+  final int lost;
+  final int framesDecoded;
+  final int framesDropped;
+  final int? roundTripMs;
+
+  const LinkStats({this.packets = 0, this.lost = 0, this.framesDecoded = 0, this.framesDropped = 0, this.roundTripMs});
+}
+
 /// Abstract transport interface
 abstract class Transport {
   /// Stream of incoming data messages
@@ -25,6 +36,9 @@ abstract class Transport {
 
   /// Connect to a host
   Future<void> connect(String host, {String camera = 'road'});
+
+  /// How the video is arriving; null when not connected or not known
+  Future<LinkStats?> stats();
 
   /// Close current connection
   Future<void> close();

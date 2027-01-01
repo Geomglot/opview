@@ -45,6 +45,8 @@ class _FakeTransport implements Transport {
     return answers.contains(host) ? Future.value() : Completer<void>().future;
   }
   @override
+  Future<LinkStats?> stats() async => null;
+  @override
   Future<void> close() async {}
   @override
   Future<void> dispose() async {}

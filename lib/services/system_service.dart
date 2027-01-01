@@ -43,6 +43,31 @@ Future<String?> updateDir() async {
   }
 }
 
+/// the folder for the connection log; null without the channel
+Future<String?> logDir() async {
+  try {
+    return await _channel.invokeMethod<String>('logDir');
+  } catch (_) {
+    return null;
+  }
+}
+
+/// copy a log to the Downloads folder and offer Android's share menu for it. Throws on failure
+Future<void> shareLog(String path) => _channel.invokeMethod('shareLog', path);
+
+/// the Wi-Fi link as Android sees it
+typedef WifiReading = ({int rssi, int linkMbps, int frequencyMhz});
+
+/// null when not on Wi-Fi, or without the channel
+Future<WifiReading?> readWifi() async {
+  try {
+    final v = await _channel.invokeMapMethod<String, int>('wifiInfo');
+    return v == null ? null : (rssi: v['rssi']!, linkMbps: v['linkMbps']!, frequencyMhz: v['frequencyMhz']!);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// hand a downloaded APK to Android's installer, which asks to confirm. Throws on failure
 Future<void> installApk(String path) => _channel.invokeMethod('installApk', path);
 

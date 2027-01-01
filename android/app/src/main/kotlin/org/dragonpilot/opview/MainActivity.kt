@@ -1,15 +1,20 @@
 package org.dragonpilot.opview
 
 import android.app.PictureInPictureParams
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Rational
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -58,6 +63,30 @@ class MainActivity: FlutterActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         systemChannel?.invokeMethod("pipChanged", isInPictureInPictureMode)
+    }
+
+    /** signal strength and speed of the Wi-Fi link, for the connection log; null when not on Wi-Fi */
+    @Suppress("DEPRECATION") // its replacement only reports changes, and the log wants a reading now
+    private fun wifiInfo(): Map<String, Int>? {
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val info = wifi?.connectionInfo ?: return null
+        if (info.networkId == -1 && info.linkSpeed <= 0) return null
+        return mapOf("rssi" to info.rssi, "linkMbps" to info.linkSpeed, "frequencyMhz" to info.frequency)
+    }
+
+    /** put a copy in Downloads (Android 10+, which needs no permission for it); false if it could not */
+    private fun copyToDownloads(file: File): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+            contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } != null
+        } catch (e: Exception) {
+            false
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +144,41 @@ class MainActivity: FlutterActivity() {
                     val dir = File(cacheDir, "updates")
                     dir.mkdirs()
                     result.success(dir.absolutePath)
+                }
+                // where the connection log is kept; update_paths.xml lets it be shared
+                "logDir" -> {
+                    val dir = File(filesDir, "logs")
+                    dir.mkdirs()
+                    result.success(dir.absolutePath)
+                }
+                "wifiInfo" -> result.success(
+                    try {
+                        wifiInfo()
+                    } catch (e: Exception) {
+                        null
+                    }
+                )
+                // save the log in Downloads and offer the share menu, whichever this head unit can use
+                "shareLog" -> {
+                    val path = call.arguments as? String
+                    if (path == null || !File(path).exists()) {
+                        result.error("missing", "no log at $path", null)
+                    } else {
+                        try {
+                            val saved = copyToDownloads(File(path))
+                            if (saved) Toast.makeText(this, "Saved in Downloads", Toast.LENGTH_LONG).show()
+                            val uri = FileProvider.getUriForFile(this, "$packageName.updates", File(path))
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(intent, "Share connection log"))
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("share", e.message, null)
+                        }
+                    }
                 }
                 // hand a downloaded APK to Android's installer, which asks the user to confirm
                 "installApk" -> {

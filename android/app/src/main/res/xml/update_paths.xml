@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- downloaded app updates, shared with Android's installer (MainActivity installApk) -->
+<!-- downloaded app updates, shared with Android's installer (MainActivity installApk), and the connection log (shareLog) -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <files-path name="logs" path="logs/" />
 </paths>

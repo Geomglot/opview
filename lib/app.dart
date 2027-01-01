@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/services/app_settings.dart';
+import 'package:opview/services/connection_log.dart';
 import 'package:opview/services/connection_manager.dart';
 import 'package:opview/services/system_service.dart';
 
@@ -19,6 +20,16 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
   late final UIState _uiState;
   late final ConnectionManager _connectionManager;
   final AppSettings _settings = AppSettings();
+  final _log = ConnectionLog(header: opviewBuild);
+
+  Future<void> _shareLog() async {
+    try {
+      final path = await _log.export();
+      if (path != null) await shareLog(path);
+    } catch (e) {
+      debugPrint('[opview] log not shared: $e');
+    }
+  }
 
   // the app went fully into the background (not just PiP or the notification shade)
   final _lifecycle = LifecycleReconnect();
@@ -39,7 +50,7 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _uiState = UIState();
-    _connectionManager = ConnectionManager(_uiState);
+    _connectionManager = ConnectionManager(_uiState, log: _log);
     _connectionManager.start();
     _settings.load();
     listenForPip();
@@ -91,6 +102,7 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
           onSetManualHost: _connectionManager.setManualHost,
           currentHost: () => _connectionManager.host,
           settings: _settings,
+          onShareLog: _shareLog,
           pip: pipMode.value,
         ),
       ),

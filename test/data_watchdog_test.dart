@@ -19,50 +19,63 @@ void main() {
       w.connected();
     });
 
+    WatchdogAction check({bool video = true}) => w.check(videoPlaying: video);
+
+    /// half-second checks until the session is rebuilt; how long that took
+    int msToRestart({bool video = true}) {
+      var waited = 0;
+      while (check(video: video) != WatchdogAction.restart) {
+        wait(500);
+        waited += 500;
+      }
+      return waited;
+    }
+
     test('quiet while data flows', () {
       for (var i = 0; i < 20; i++) {
         wait(500);
         w.onData();
-        expect(w.check(), WatchdogAction.none);
+        expect(check(), WatchdogAction.none);
       }
       expect(w.stale, false);
     });
 
-    test('flags stale after 1.5 s, once, then rebuilds at 4 s', () {
+    test('flags stale after 1.5 s, once', () {
+      w.onData();
       wait(1000);
-      expect(w.check(), WatchdogAction.none);
+      expect(check(), WatchdogAction.none);
       wait(600);
-      expect(w.check(), WatchdogAction.stale);
+      expect(check(), WatchdogAction.stale);
       expect(w.stale, true);
       wait(500);
-      expect(w.check(), WatchdogAction.none);  // already flagged
-      wait(1900);
-      expect(w.check(), WatchdogAction.restart);
-      expect(w.restarts, 1);
+      expect(check(), WatchdogAction.none);  // already flagged
     });
 
-    test('rebuilds that bring nothing back wait longer each time, up to 30 s', () {
+    test('a stall gets 12 s to recover while the video plays, 6 s when it has stopped too', () {
+      w.onData();
+      expect(msToRestart(), 12000);
+      w.connected();
+      w.onData();
+      expect(msToRestart(video: false), 6000);
+    });
+
+    test('a new session gets 15 s to bring its first data, then longer after two that did not', () {
       final gaps = <int>[];
-      for (var i = 0; i < 6; i++) {
-        var waited = 0;
-        while (w.check() != WatchdogAction.restart) {
-          wait(500);
-          waited += 500;
-        }
-        gaps.add(waited);
+      for (var i = 0; i < 4; i++) {
+        gaps.add(msToRestart(video: false));
         w.connected();
       }
-      expect(gaps, [4000, 8000, 16000, 30000, 30000, 30000]);
+      expect(gaps, [15000, 15000, 30000, 30000]);
     });
 
     test('data coming back clears the flag and the backoff', () {
-      wait(4000);
-      expect(w.check(), WatchdogAction.restart);
+      wait(15000);
+      expect(check(), WatchdogAction.restart);
+      expect(w.restarts, 1);
       w.connected();
       expect(w.onData(), true);  // ends a stale spell
       expect(w.stale, false);
       expect(w.restarts, 0);
-      expect(w.currentRestartAfter, DataWatchdog.restartAfter);
       expect(w.onData(), false);
     });
   });

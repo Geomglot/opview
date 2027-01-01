@@ -22,6 +22,7 @@ import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/readouts.dart';
 import 'package:opview/selfdrive/ui/onroad/speed_limit_renderer.dart' show SpeedLimitSign, formatAheadDistance;
 import 'package:opview/selfdrive/ui/onroad/throttled.dart';
+import 'package:opview/selfdrive/ui/onroad/view_button.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
 
@@ -95,12 +96,16 @@ class DetailsView extends StatelessWidget {
   /// a tap on the clock: switches between 12 and 24 hour time
   final VoidCallback? onClockTap;
 
+  /// the button back to Classic; null leaves it out (Replay)
+  final VoidCallback? onSwitchView;
+
   const DetailsView({
     super.key,
     required this.uiState,
     required this.clockMode,
     required this.cameraBuilder,
     this.onClockTap,
+    this.onSwitchView,
   });
 
   @override
@@ -120,7 +125,7 @@ class DetailsView extends StatelessWidget {
             padding: EdgeInsets.all(Rv.s8 * k),
             child: ThrottledByVersion(
               state: uiState,
-              builder: (_) => _Cards(st: uiState, k: k, camera: camera, upright: size.height > size.width, clockMode: clockMode, onClockTap: onClockTap),
+              builder: (_) => _Cards(st: uiState, k: k, camera: camera, upright: size.height > size.width, clockMode: clockMode, onClockTap: onClockTap, onSwitchView: onSwitchView),
             ),
           ),
           // over the whole screen, not only the small camera, so a warning is never missed
@@ -146,8 +151,9 @@ class _Cards extends StatelessWidget {
   final bool upright;
   final ClockMode clockMode;
   final VoidCallback? onClockTap;
+  final VoidCallback? onSwitchView;
 
-  const _Cards({required this.st, required this.k, required this.camera, required this.upright, required this.clockMode, this.onClockTap});
+  const _Cards({required this.st, required this.k, required this.camera, required this.upright, required this.clockMode, this.onClockTap, this.onSwitchView});
 
   /// [s] at this screen's size, on one line
   TextStyle _ts(TextStyle s, {Color? color}) => s.copyWith(fontSize: s.fontSize! * k, height: 1.0, color: color);
@@ -256,14 +262,16 @@ class _Cards extends StatelessWidget {
           ),
       ]),
     );
+    final switchView = onSwitchView;
+    final button = switchView == null ? null : ViewButton(to: OnroadLayout.classic, unit: k, onTap: switchView);
     return Container(
       key: const ValueKey('detailsStrip'),
       height: (upright ? 2 : 1) * 52 * k,
       padding: EdgeInsets.symmetric(horizontal: Rv.cardPad * k),
       decoration: Rv.cardBox(k),
       child: upright
-          ? Column(children: [Expanded(child: model), Expanded(child: Align(alignment: Alignment.centerLeft, child: figures))])
-          : Row(children: [Expanded(flex: 4, child: model), SizedBox(width: Rv.s16 * k), Expanded(flex: 7, child: figures)]),
+          ? Column(children: [Expanded(child: Row(children: [Expanded(child: model), if (button != null) button])), Expanded(child: Align(alignment: Alignment.centerLeft, child: figures))])
+          : Row(children: [Expanded(flex: 4, child: model), SizedBox(width: Rv.s16 * k), Expanded(flex: 7, child: figures), if (button != null) button]),
     );
   }
 

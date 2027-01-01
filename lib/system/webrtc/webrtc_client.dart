@@ -8,6 +8,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:opview/services/transport.dart' show LinkStats;
 import 'package:opview/system/webrtc/webrtcd_api.dart';
 
 class WebRTCClient {
@@ -89,6 +90,17 @@ class WebRTCClient {
     );
   }
 
+  /// how the video is arriving, or null without a connection
+  Future<LinkStats?> stats() async {
+    final pc = _pc;
+    if (pc == null) return null;
+    try {
+      return linkStatsFrom([for (final r in await pc.getStats()) (r.type, r.values)]);
+    } catch (_) {
+      return null; // closed meanwhile
+    }
+  }
+
   /// close current connection without disposing renderer
   Future<void> close() {
     _connectGen++; // invalidate any in-flight connect
@@ -125,6 +137,26 @@ class WebRTCClient {
     await _dataController.close();
     await _stateController.close();
   }
+}
+
+/// the figures the app uses, from WebRTC's reports (type, values)
+LinkStats linkStatsFrom(List<(String, Map<dynamic, dynamic>)> reports) {
+  // some platforms give numbers as text
+  num? number(Object? v) => v is num ? v : num.tryParse('$v');
+  int count(Map<dynamic, dynamic> v, String key) => number(v[key])?.toInt() ?? 0;
+  Map<dynamic, dynamic> video = const {};
+  num? roundTrip;
+  for (final (type, values) in reports) {
+    if (type == 'inbound-rtp' && (values['kind'] ?? values['mediaType']) == 'video') video = values;
+    if (type == 'candidate-pair' && values['state'] == 'succeeded') roundTrip = number(values['currentRoundTripTime']) ?? roundTrip;
+  }
+  return LinkStats(
+    packets: count(video, 'packetsReceived'),
+    lost: count(video, 'packetsLost'),
+    framesDecoded: count(video, 'framesDecoded'),
+    framesDropped: count(video, 'framesDropped'),
+    roundTripMs: roundTrip == null ? null : (roundTrip * 1000).round(),
+  );
 }
 
 // -- SDP rewriting (webrtc.js:302-337) --

@@ -31,8 +31,10 @@ class WebRTCTransport implements Transport {
           _stateController.add(TransportState.connecting);
         case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
           _stateController.add(TransportState.connected);
-        case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+        // no answer for a few seconds: this often comes back by itself, and turns into Failed if it does not
         case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+          _stateController.add(TransportState.disconnected);
+        case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
         case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
           _stateController.add(TransportState.failed);
         default:
@@ -42,6 +44,9 @@ class WebRTCTransport implements Transport {
 
     await _client.connect(host, camera: camera);
   }
+
+  @override
+  Future<LinkStats?> stats() => _client.stats();
 
   @override
   Future<void> close() async {

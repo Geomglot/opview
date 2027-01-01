@@ -15,11 +15,13 @@ import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/discovery.dart';
 import 'package:opview/services/transport.dart';
 import 'package:opview/services/adapter.dart';
+import 'package:opview/services/connection_log.dart';
 import 'package:opview/services/data_watchdog.dart';
 import 'package:opview/services/impl/mdns_discovery.dart';
 import 'package:opview/services/impl/subnet_scan_discovery.dart';
 import 'package:opview/services/impl/webrtc_transport.dart';
 import 'package:opview/services/impl/cereal_adapter.dart';
+import 'package:opview/services/system_service.dart';
 import 'package:opview/services/wake_lock_service.dart' as wake_lock;
 import 'package:opview/system/webrtc/webrtcd_api.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -64,6 +66,7 @@ class ConnectionManager {
   final Discovery _discovery;
   final Transport _transport;
   final TelemetryAdapter _adapter;
+  final ConnectionLog? log;
 
   dynamic get videoRenderer => _transport.videoRenderer;
 
@@ -72,6 +75,7 @@ class ConnectionManager {
     Discovery? discovery,
     Transport? transport,
     TelemetryAdapter? adapter,
+    this.log,
   })  : _discovery = discovery ??
             MultiDiscovery([MdnsDiscovery(), SubnetScanDiscovery()]),
         _transport = transport ?? WebRTCTransport(),
@@ -96,9 +100,23 @@ class ConnectionManager {
   int _retryCount = 0;
   static const _maxRetries = 3;
 
-  // telemetry that stops while the video keeps playing: flag it, then rebuild
+  // telemetry that stops while the video keeps playing: flag it, wait for it to recover, then rebuild
   final _watchdog = DataWatchdog();
   Timer? _watchdogTimer;
+
+  // how the stream arrives, read every [_statsEvery] checks: for the log, and to know whether the video still plays
+  static const _checkEvery = Duration(milliseconds: 500);
+  static const _statsEvery = 4;
+  final _load = AppLoad();
+  int _checks = 0;
+  DateTime? _lastCheck;
+  LinkStats? _lastStats;
+  bool _readingStats = false;
+  bool _videoPlaying = false;
+  int _messages = 0;
+  int _worstGapMs = 0;
+  DateTime? _lastMessage;
+  bool _firstDataLogged = false;  // in this session
   String _streamType = 'road';
 
   /// update status line shown on the connecting overlay
@@ -108,6 +126,8 @@ class ConnectionManager {
         '${now.minute.toString().padLeft(2, '0')}:'
         '${now.second.toString().padLeft(2, '0')}';
     debugPrint('[opview] $msg');
+    log?.add(msg);
+    log?.flush();
     _uiState.addConnectionStatus('[$ts] $msg');
     if (!_uiState.isConnected) _uiState.notifyNow();
   }
@@ -230,7 +250,11 @@ class ConnectionManager {
         _onServerDisconnect(reason);
         return;
       }
-      if (_watchdog.onData()) _setDataStale(false);
+      _countMessage();
+      if (_watchdog.onData()) {
+        log?.add('data is back');
+        _setDataStale(false);
+      }
       _adapter.apply(_uiState, chunk);
       _switchStreamIfNeeded();
     });
@@ -239,19 +263,70 @@ class ConnectionManager {
   void _startWatchdog() {
     _watchdog.connected();
     _watchdogTimer?.cancel();
-    _watchdogTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _checkData());
+    _checks = 0;
+    _lastCheck = null;
+    _lastStats = null;
+    _videoPlaying = false;
+    _messages = 0;
+    _worstGapMs = 0;
+    _lastMessage = DateTime.now();
+    _firstDataLogged = false;
+    if (log != null) _load.start();
+    _watchdogTimer = Timer.periodic(_checkEvery, (_) => _checkData());
+  }
+
+  /// the longest wait between two messages, for the log
+  void _noteGap(DateTime now) {
+    final last = _lastMessage;
+    if (last == null) return;
+    final gap = now.difference(last).inMilliseconds;
+    if (gap > _worstGapMs) _worstGapMs = gap;
+  }
+
+  void _countMessage() {
+    final now = DateTime.now();
+    if (!_firstDataLogged) log?.add('first data');
+    _firstDataLogged = true;
+    _noteGap(now);
+    _messages++;
+    _lastMessage = now;
+  }
+
+  Future<void> _readStats() async {
+    if (_readingStats) return;
+    _readingStats = true;
+    final epoch = _connectEpoch;
+    try {
+      final stats = await _transport.stats().timeout(const Duration(seconds: 3), onTimeout: () => null);
+      final wifi = log == null ? null : await readWifi();
+      if (stats == null || epoch != _connectEpoch) return;
+      _videoPlaying = stats.framesDecoded > (_lastStats?.framesDecoded ?? 0);
+      _noteGap(DateTime.now());
+      log?.add('${describeLink(stats, _lastStats, messages: _messages, worstGapMs: _worstGapMs, wifi: wifi)} | ${_load.take()}');
+      _lastStats = stats;
+      _messages = 0;
+      _worstGapMs = 0;
+      log?.flush();
+    } finally {
+      _readingStats = false;
+    }
   }
 
   void _checkData() {
     if (_paused || _connecting || !_uiState.isConnected) return;
-    switch (_watchdog.check()) {
+    final now = DateTime.now();
+    final last = _lastCheck;
+    if (last != null) _load.addLate(now.difference(last) - _checkEvery);
+    _lastCheck = now;
+    if (++_checks % _statsEvery == 0) _readStats();
+    switch (_watchdog.check(videoPlaying: _videoPlaying)) {
       case WatchdogAction.none:
         return;
       case WatchdogAction.stale:
-        _setStatus('no data for ${DataWatchdog.staleAfter.inMilliseconds} ms, video still up');
+        _setStatus('no data for ${DataWatchdog.staleAfter.inMilliseconds} ms, video ${_videoPlaying ? 'still playing' : 'not playing'}');
         _setDataStale(true);
       case WatchdogAction.restart:
-        // the same as reopening the app: a fresh session with the same camera
+        // it did not recover: the same as reopening the app, a fresh session with the same camera
         _setStatus('no data, rebuilding the session (${_watchdog.restarts})');
         _setDataStale(true);
         _teardown();
@@ -301,6 +376,11 @@ class ConnectionManager {
       if (state == TransportState.failed) {
         _setStatus('connection lost');
         _scheduleReconnect();
+      } else if (state == TransportState.disconnected) {
+        // wait for it to come back; the watchdog rebuilds the session if no data arrives
+        _setStatus('the comma is not answering');
+      } else if (state == TransportState.connected) {
+        log?.add('link up');
       }
     });
   }
@@ -371,6 +451,8 @@ class ConnectionManager {
     _paused = true;
     _setStatus('paused');
     _teardown();
+    _load.stop();
+    log?.flush();
   }
 
   /// tear down current connection and re-discover
@@ -445,6 +527,8 @@ class ConnectionManager {
   }
 
   Future<void> dispose() async {
+    _load.stop();
+    log?.flush();
     _retryTimer?.cancel();
     _connectivitySub?.cancel();
     _teardown();
