@@ -33,12 +33,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> nextStep(WidgetTester tester) async {
-    await tester.runAsync(() async {
-      await tester.pump(signalTestStepTime);
-      await Future<void>.delayed(const Duration(milliseconds: 200));  // the still picture is made outside the test's clock
-    });
-    await tester.pump();
+  Future<void> nextStep(WidgetTester tester, int step) async {
+    await tester.pump(Duration(seconds: signalTestSteps[step].$2));
     await tester.pump();
   }
 
@@ -48,22 +44,15 @@ void main() {
     testWidgets('goes through every screen and back to the driving display, $size', (tester) async {
       await open(tester, size: size);
       expect(find.byKey(const ValueKey('signalTest')), findsOneWidget);
-      for (var i = 1; i < SignalTestStep.values.length; i++) {
-        await nextStep(tester);
+      for (var i = 1; i < signalTestSteps.length; i++) {
+        await nextStep(tester, i - 1);
         expect(tester.takeException(), isNull);
-        expect(log.last, 'signal test ${i + 1}/${SignalTestStep.values.length}: ${SignalTestStep.values[i].label}');
-        final live = find.byKey(const ValueKey('detailsView'));
-        switch (SignalTestStep.values[i]) {
-          case SignalTestStep.frozen:
-            expect(find.byType(RawImage), findsOneWidget);
-            expect(live, findsNothing);
-          case SignalTestStep.plain || SignalTestStep.classic || SignalTestStep.classicAgain:
-            expect(live, findsNothing);
-          case SignalTestStep.detailed || SignalTestStep.covered || SignalTestStep.light || SignalTestStep.noCamera:
-            expect(live, findsOneWidget);
-        }
+        final screen = signalTestSteps[i].$1;
+        expect(log.last, 'signal test ${i + 1}/${signalTestSteps.length}: ${screen.label}');
+        const noCards = {SignalTestScreen.classic, SignalTestScreen.plain, SignalTestScreen.cardColor};
+        expect(find.byKey(const ValueKey('detailsView')), noCards.contains(screen) ? findsNothing : findsOneWidget);
       }
-      await nextStep(tester);
+      await nextStep(tester, signalTestSteps.length - 1);
       expect(log.last, 'signal test finished');
       expect(find.byKey(const ValueKey('signalTest')), findsNothing);
       expect(find.textContaining('Signal test finished'), findsOneWidget);
