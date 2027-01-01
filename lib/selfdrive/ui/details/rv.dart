@@ -23,10 +23,12 @@ class Rv {
   static const double chip = 32; // a pill chip's height
 
   // -- colours --
-  static const Color bg = Color(0xFF0E0F10); // behind everything
-  static const Color card = Color(0xFF1C1D20);
+  // RiView's card is 1C1D20 on 0E0F10. Large areas of that grey on an EV Play head unit's screen stop its Wi-Fi (signal
+  // tests of 2027-01-01); black and 0E0F10 do not, so the cards are 0E0F10 on black, with a clearer edge
+  static const Color bg = Color(0xFF000000); // behind everything
+  static const Color card = Color(0xFF0E0F10);
   static const Color raised = Color(0xFF2A2C30); // on a card: the empty part of a bar
-  static const Color line = Color(0x14FFFFFF); // dividers, a card's edge
+  static const Color line = Color(0x26FFFFFF); // dividers, a card's edge
   static const Color text = Colors.white;
   static const Color text2 = Color(0xFFB4B6BA); // a subtitle, a value's unit
   static const Color text3 = Color(0xFF8C8E92); // a caps label, a hint
