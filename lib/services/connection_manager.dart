@@ -9,6 +9,7 @@
 //   5. reconnect on failure
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
@@ -17,6 +18,7 @@ import 'package:opview/services/transport.dart';
 import 'package:opview/services/adapter.dart';
 import 'package:opview/services/connection_log.dart';
 import 'package:opview/services/data_watchdog.dart';
+import 'package:opview/services/video_quality.dart';
 import 'package:opview/services/impl/mdns_discovery.dart';
 import 'package:opview/services/impl/subnet_scan_discovery.dart';
 import 'package:opview/services/impl/webrtc_transport.dart';
@@ -118,6 +120,8 @@ class ConnectionManager {
   DateTime? _lastMessage;
   bool _firstDataLogged = false;  // in this session
   String _streamType = 'road';
+  final _quality = VideoQualityControl();
+  int _cameraRepeats = 0;  // the camera request is not answered either: say it again at the next readings
 
   /// update status line shown on the connecting overlay
   void _setStatus(String msg) {
@@ -271,6 +275,7 @@ class ConnectionManager {
     _worstGapMs = 0;
     _lastMessage = DateTime.now();
     _firstDataLogged = false;
+    _cameraRepeats = 0;
     if (log != null) _load.start();
     _watchdogTimer = Timer.periodic(_checkEvery, (_) => _checkData());
   }
@@ -285,8 +290,11 @@ class ConnectionManager {
 
   void _countMessage() {
     final now = DateTime.now();
-    if (!_firstDataLogged) log?.add('first data');
-    _firstDataLogged = true;
+    if (!_firstDataLogged) {
+      _firstDataLogged = true;
+      log?.add('first data');
+      _askQuality(_quality.started());
+    }
     _noteGap(now);
     _messages++;
     _lastMessage = now;
@@ -303,6 +311,21 @@ class ConnectionManager {
       _videoPlaying = stats.framesDecoded > (_lastStats?.framesDecoded ?? 0);
       _noteGap(DateTime.now());
       log?.add('${describeLink(stats, _lastStats, messages: _messages, worstGapMs: _worstGapMs, wifi: wifi)} | ${_load.take()}');
+      if (_firstDataLogged) {
+        final before = _quality.quality;
+        final ask = _quality.reading(
+          worstGapMs: _worstGapMs,
+          roundTripMs: stats.roundTripMs,
+          packets: stats.packets - (_lastStats?.packets ?? 0),
+          lost: stats.lost - (_lastStats?.lost ?? 0),
+        );
+        if (_quality.quality != before) log?.add('video quality ${before.name} to ${_quality.quality.name}');
+        if (ask != null) _askQuality(ask);
+        if (_cameraRepeats > 0) {
+          _cameraRepeats--;
+          _askCamera();
+        }
+      }
       _lastStats = stats;
       _messages = 0;
       _worstGapMs = 0;
@@ -325,6 +348,11 @@ class ConnectionManager {
       case WatchdogAction.stale:
         _setStatus('no data for ${DataWatchdog.staleAfter.inMilliseconds} ms, video ${_videoPlaying ? 'still playing' : 'not playing'}');
         _setDataStale(true);
+        final ask = _quality.stalled();
+        if (ask != null) {
+          log?.add('video quality to ${ask.name}');
+          _askQuality(ask);
+        }
       case WatchdogAction.restart:
         // it did not recover: the same as reopening the app, a fresh session with the same camera
         _setStatus('no data, rebuilding the session (${_watchdog.restarts})');
@@ -356,14 +384,25 @@ class ConnectionManager {
     _connect();
   }
 
-  /// switch camera as the comma's screen does (cameraTarget)
+  void _askQuality(VideoQuality quality) =>
+      _transport.send(jsonEncode({'type': 'livestreamSettings', 'data': {'quality': quality.name}}));
+
+  bool _askCamera() =>
+      _transport.send(jsonEncode({'type': 'livestreamCameraSwitch', 'data': {'camera': _streamType}}));
+
+  /// switch camera as the comma's screen does (cameraTarget), within the session: a new one costs a second or more
   void _switchStreamIfNeeded() {
     final target = cameraTarget(_uiState, _streamType);
     if (target == _streamType) return;
     _streamType = target;
     _uiState.streamType = target;
     _setStatus('camera switch → $_streamType');
-    // immediate reconnect — no retry counting
+    if (_askCamera()) {
+      _cameraRepeats = 2;
+      _uiState.notifyNow();
+      return;
+    }
+    // no open channel: reconnect with the new camera, no retry counting
     _teardown();
     _retryCount = 0;
     _connect();

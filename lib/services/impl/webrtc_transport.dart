@@ -46,6 +46,9 @@ class WebRTCTransport implements Transport {
   }
 
   @override
+  bool send(String message) => _client.send(message);
+
+  @override
   Future<LinkStats?> stats() => _client.stats();
 
   @override

@@ -90,6 +90,14 @@ class WebRTCClient {
     );
   }
 
+  /// send a message to webrtcd; false without an open data channel
+  bool send(String message) {
+    final dc = _dataChannel;
+    if (dc == null || dc.state != RTCDataChannelState.RTCDataChannelOpen) return false;
+    dc.send(RTCDataChannelMessage(message)).catchError((_) {}); // closed meanwhile
+    return true;
+  }
+
   /// how the video is arriving, or null without a connection
   Future<LinkStats?> stats() async {
     final pc = _pc;

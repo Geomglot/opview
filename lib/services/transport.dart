@@ -37,6 +37,10 @@ abstract class Transport {
   /// Connect to a host
   Future<void> connect(String host, {String camera = 'road'});
 
+  /// Send a message to the device; false when there is no open channel to send it on.
+  /// Nothing confirms that it arrived.
+  bool send(String message);
+
   /// How the video is arriving; null when not connected or not known
   Future<LinkStats?> stats();
 

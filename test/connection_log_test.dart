@@ -34,6 +34,8 @@ class _Link implements Transport {
   int connects = 0;
   int frames = 0;
   bool videoPlays = true;
+  bool open = true;
+  final sent = <String>[];
   @override
   Stream<String> get dataStream => data.stream;
   @override
@@ -42,6 +44,11 @@ class _Link implements Transport {
   dynamic get videoRenderer => null;
   @override
   Future<void> connect(String host, {String camera = 'road'}) async => connects++;
+  @override
+  bool send(String message) {
+    if (open) sent.add(message);
+    return open;
+  }
   @override
   Future<LinkStats?> stats() async => LinkStats(packets: frames * 20, framesDecoded: videoPlays ? frames += 40 : frames);
   @override
@@ -169,6 +176,34 @@ void main() {
       expect(text, contains('data messages 1 '));
       expect(text, contains('frames 40 dropped 0'));
       dir.deleteSync(recursive: true);
+    });
+
+    test('asks for the light picture with the first data, and switches camera without a new session', () async {
+      final (cm, link, ui) = await connected();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(link.sent, ['{"type":"livestreamSettings","data":{"quality":"low"}}']);
+      link.sent.clear();
+      ui.openpilotLongitudinal = true;  // parked: the comma's screen shows the wide camera
+      link.data.add('{"type":"deviceState","data":{}}');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      const wide = '{"type":"livestreamCameraSwitch","data":{"camera":"wideRoad"}}';
+      expect(link.sent, [wide]);
+      expect(ui.streamType, 'wideRoad');
+      await Future<void>.delayed(const Duration(milliseconds: 4500));
+      expect(link.sent.where((m) => m == wide).length, 3);
+      expect(link.connects, 1);
+      await cm.dispose();
+    });
+
+    test('without an open channel the camera switch makes a new session, as before', () async {
+      final (cm, link, ui) = await connected();
+      link.open = false;
+      ui.openpilotLongitudinal = true;
+      link.data.add('{"type":"deviceState","data":{}}');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(ui.streamType, 'wideRoad');
+      expect(link.connects, 2);
+      await cm.dispose();
     });
 
     test('with the video stopped as well, is rebuilt after 6 s', () async {
