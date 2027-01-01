@@ -38,6 +38,15 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
   // and the driver has not turned it off in Settings
   bool? _pipOffered;
 
+  // the view goes in the connection log: what is on the screen can matter to the Wi-Fi (signal_test.dart)
+  OnroadLayout? _loggedView;
+
+  void _logView() {
+    if (_settings.layout == _loggedView) return;
+    _loggedView = _settings.layout;
+    _log.add('view: ${onroadLayoutLabel(_settings.layout)}');
+  }
+
   void _updatePipOffer() {
     final want = _uiState.isConnected && _settings.pictureInPicture;
     if (want == _pipOffered) return;
@@ -56,6 +65,7 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
     listenForPip();
     _uiState.addListener(_updatePipOffer);
     _settings.addListener(_updatePipOffer);
+    _settings.addListener(_logView);
   }
 
   @override
@@ -63,6 +73,7 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _uiState.removeListener(_updatePipOffer);
     _settings.removeListener(_updatePipOffer);
+    _settings.removeListener(_logView);
     // async cleanup — best-effort, State.dispose() is sync
     _connectionManager.dispose();
     _uiState.dispose();
@@ -103,6 +114,7 @@ class _OpviewAppState extends State<OpviewApp> with WidgetsBindingObserver {
           currentHost: () => _connectionManager.host,
           settings: _settings,
           onShareLog: _shareLog,
+          onLog: _log.add,
           pip: pipMode.value,
         ),
       ),

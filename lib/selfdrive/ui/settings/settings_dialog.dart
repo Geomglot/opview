@@ -24,6 +24,7 @@ Future<void> showSettingsDialog(
   bool hostIsManual = false,
   VoidCallback? onChangeHost,
   VoidCallback? onShareLog,
+  VoidCallback? onSignalTest,
   String? build,
   Updater? updater,
 }) {
@@ -61,6 +62,12 @@ Future<void> showSettingsDialog(
                             onChangeHost();
                           },
                     onShareLog: onShareLog,
+                    onSignalTest: onSignalTest == null
+                        ? null
+                        : () {
+                            Navigator.of(dialogContext).pop();
+                            onSignalTest();
+                          },
                     onClose: () => Navigator.of(dialogContext).pop(),
                     buildLabel: build,
                   ),
@@ -83,6 +90,7 @@ class _SettingsBody extends StatelessWidget {
   final bool hostIsManual;
   final VoidCallback? onChangeHost;
   final VoidCallback? onShareLog;
+  final VoidCallback? onSignalTest;
   final VoidCallback onClose;
   final String? buildLabel;
 
@@ -95,6 +103,7 @@ class _SettingsBody extends StatelessWidget {
     required this.hostIsManual,
     required this.onChangeHost,
     required this.onShareLog,
+    required this.onSignalTest,
     required this.onClose,
     required this.buildLabel,
   });
@@ -216,6 +225,10 @@ class _SettingsBody extends StatelessWidget {
                     style: TextStyle(color: const Color(0x66FFFFFF), fontSize: 8 * unit, height: 1.0),
                   ),
                 ),
+                if (onSignalTest != null) ...[
+                  SizedBox(width: 12 * unit),
+                  _button('Signal test', onSignalTest, key: const ValueKey('signalTestButton')),
+                ],
                 if (onShareLog != null) ...[
                   SizedBox(width: 12 * unit),
                   _button('Share connection log', onShareLog, key: const ValueKey('shareLog')),

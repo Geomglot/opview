@@ -27,6 +27,7 @@ import 'package:opview/selfdrive/ui/onroad/developer_ui.dart';
 import 'package:opview/selfdrive/ui/onroad/driver_face.dart';
 import 'package:opview/selfdrive/ui/onroad/readouts.dart';
 import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
+import 'package:opview/selfdrive/ui/onroad/signal_test.dart';
 import 'package:opview/selfdrive/ui/onroad/view_button.dart';
 import 'package:opview/selfdrive/ui/settings/settings_dialog.dart';
 import 'package:opview/services/app_settings.dart';
@@ -60,6 +61,9 @@ class AugmentedRoadView extends StatefulWidget {
   // viewer-side settings (clock, ...); null = everything at its default
   final AppSettings? settings;
 
+  // adds a line to the connection log; null without one (Replay)
+  final void Function(String line)? onLog;
+
   // address of the comma in use, for the settings menu
   final String? Function()? currentHost;
 
@@ -79,6 +83,7 @@ class AugmentedRoadView extends StatefulWidget {
     this.settings,
     this.currentHost,
     this.onShareLog,
+    this.onLog,
     this.pip = false,
   });
 
@@ -107,6 +112,9 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   // a tap on the bottom bar: its new choice is shown in the pill instead of the layout's name
   bool _bottomBarPill = false;
 
+  // the signal test is on the screen in place of the driving display (signal_test.dart)
+  bool _testing = false;
+
   @override
   void dispose() {
     _pillTimer?.cancel();
@@ -133,6 +141,19 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     if (settings.layout == OnroadLayout.detailed || !inBottomBarTapZone(details.localPosition, screen)) return;
     settings.setBottomBar(nextBottomBar(settings.bottomBar));
     _showPill(bottomBar: true);
+  }
+
+  /// only while parked: some of its screens hide the driving display
+  bool get _mayTest => widget.uiState.isConnected && widget.uiState.vEgo.abs() < 0.5;
+
+  void _endTest({required bool finished}) {
+    if (!mounted || !_testing) return;
+    setState(() => _testing = false);
+    if (!finished) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      duration: Duration(seconds: 10),
+      content: Text('Signal test finished. Press and hold for Settings, then Share connection log.'),
+    ));
   }
 
   /// the button's view: the one not showing now
@@ -183,6 +204,53 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
           );
         }
 
+        Widget detailed({bool camera = true}) => DetailsView(
+              key: ValueKey('details camera $camera'),
+              uiState: widget.uiState,
+              clockMode: clockMode,
+              onClockTap: onClockTap,
+              onSwitchView: onSwitchView,
+              cameraBuilder: (size) => !camera
+                  ? const SizedBox.expand()
+                  : Stack(
+                      fit: StackFit.expand,
+                      children: _commaScreen(
+                        size,
+                        speedLimitDisplay: speedLimitDisplay,
+                        bottomBar: bottomBar,
+                        alerts: false,
+                        developerFigures: false,
+                      ),
+                    ),
+            );
+        List<Widget> classic() => _commaScreen(
+              Size(screenW, screenH),
+              speedLimitDisplay: speedLimitDisplay,
+              bottomBar: bottomBar,
+              clockMode: clockMode,
+              onClockTap: onClockTap,
+            );
+
+        final onLog = widget.onLog;
+        if (_testing && onLog != null) {
+          if (widget.uiState.vEgo.abs() >= 0.5) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!_testing) return;
+              onLog('signal test stopped: the truck is moving');
+              _endTest(finished: false);
+            });
+          }
+          return MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+            child: SignalTest(
+              classic: (_) => Stack(fit: StackFit.expand, children: classic()),
+              detailed: (_, {required camera}) => detailed(camera: camera),
+              log: onLog,
+              onEnd: _endTest,
+            ),
+          );
+        }
+
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
           // long press anywhere opens the settings
@@ -214,30 +282,9 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
             fit: StackFit.expand,
             children: [
               if (layout == OnroadLayout.detailed)
-                DetailsView(
-                  uiState: widget.uiState,
-                  clockMode: clockMode,
-                  onClockTap: onClockTap,
-                  onSwitchView: onSwitchView,
-                  cameraBuilder: (size) => Stack(
-                    fit: StackFit.expand,
-                    children: _commaScreen(
-                      size,
-                      speedLimitDisplay: speedLimitDisplay,
-                      bottomBar: bottomBar,
-                      alerts: false,
-                      developerFigures: false,
-                    ),
-                  ),
-                )
+                detailed()
               else ...[
-                ..._commaScreen(
-                  Size(screenW, screenH),
-                  speedLimitDisplay: speedLimitDisplay,
-                  bottomBar: bottomBar,
-                  clockMode: clockMode,
-                  onClockTap: onClockTap,
-                ),
+                ...classic(),
                 if (onSwitchView != null)
                   Positioned(
                     // under the clock, beside the steering wheel
@@ -409,6 +456,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   Future<void> _openSettings(BuildContext context, AppSettings settings) async {
     final manualHost = await widget.loadManualHost?.call();
     if (!context.mounted) return;
+    widget.onLog?.call('settings opened');
     await showSettingsDialog(
       context,
       settings,
@@ -416,9 +464,11 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
       host: widget.currentHost?.call(),
       hostIsManual: manualHost != null,
       onShareLog: widget.onShareLog,
+      onSignalTest: widget.onLog == null || !_mayTest ? null : () => setState(() => _testing = true),
       onChangeHost: widget.onSetManualHost == null ? null : () => _showManualHostDialog(context),
       build: opviewBuild,
     );
+    widget.onLog?.call('settings closed');
   }
 
   /// ask for the device IP; empty clears it and goes back to auto-discovery
