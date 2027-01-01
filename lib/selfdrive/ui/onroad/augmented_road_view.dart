@@ -23,10 +23,9 @@ import 'package:opview/selfdrive/ui/onroad/bottom_bar.dart';
 import 'package:opview/selfdrive/ui/onroad/lane_centering.dart';
 import 'package:opview/selfdrive/ui/onroad/clock_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/comma_badges.dart';
-import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/developer_ui.dart';
 import 'package:opview/selfdrive/ui/onroad/driver_face.dart';
-import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
+import 'package:opview/selfdrive/ui/onroad/readouts.dart';
 import 'package:opview/selfdrive/ui/onroad/pip_layout.dart';
 import 'package:opview/selfdrive/ui/settings/settings_dialog.dart';
 import 'package:opview/services/app_settings.dart';
@@ -124,10 +123,10 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
     _showPill(bottomBar: false);
   }
 
-  /// a tap at the bottom centre moves the current layout's bottom bar to its next choice
+  /// in Classic, a tap at the bottom centre moves the bottom bar to its next choice
   void _onTapUp(TapUpDetails details, Size screen, AppSettings settings) {
-    if (settings.layout == OnroadLayout.details || !inBottomBarTapZone(details.localPosition, screen)) return;
-    settings.setBottomBar(settings.layout, nextBottomBar(settings.bottomBarFor(settings.layout)));
+    if (settings.layout == OnroadLayout.detailed || !inBottomBarTapZone(details.localPosition, screen)) return;
+    settings.setBottomBar(nextBottomBar(settings.bottomBar));
     _showPill(bottomBar: true);
   }
 
@@ -155,7 +154,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         final clockMode = settings?.clockMode ?? ClockMode.h12;
         final speedLimitDisplay = settings?.speedLimitDisplay ?? SpeedLimitDisplay.auto;
         final layout = settings?.layout ?? OnroadLayout.classic;
-        final bottomBar = settings?.bottomBarFor(layout) ?? defaultBottomBars[layout]!;
+        final bottomBar = settings?.bottomBar ?? BottomBar.off;
         // a tap on the clock switches between 12 and 24 hour time
         final onClockTap = settings == null ? null : () => settings.setClock24Hour(settings.clockMode != ClockMode.h24);
         // read by every layout through UIState.showRoadName
@@ -203,7 +202,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
             child: Stack(
             fit: StackFit.expand,
             children: [
-              if (layout == OnroadLayout.details)
+              if (layout == OnroadLayout.detailed)
                 DetailsView(
                   uiState: widget.uiState,
                   clockMode: clockMode,
@@ -213,33 +212,11 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                     children: _commaScreen(
                       size,
                       speedLimitDisplay: speedLimitDisplay,
-                      bottomBar: settings?.bottomBarFor(OnroadLayout.classic) ?? defaultBottomBars[OnroadLayout.classic]!,
+                      bottomBar: bottomBar,
                       alerts: false,
                       developerFigures: false,
                     ),
                   ),
-                )
-              else if (layout == OnroadLayout.detailed)
-                DetailedLayout(
-                  uiState: widget.uiState,
-                  clockMode: clockMode,
-                  speedLimitDisplay: speedLimitDisplay,
-                  bottomBar: bottomBar,
-                  collapsedPanels: settings?.collapsedPanels ?? const <String>{},
-                  onTogglePanel: settings?.togglePanel,
-                  onClockTap: onClockTap,
-                  frameFor: _fullScreenFrame,
-                  videoBuilder: _videoLayer,
-                )
-              else if (layout == OnroadLayout.enhanced)
-                EnhancedLayout(
-                  uiState: widget.uiState,
-                  clockMode: clockMode,
-                  speedLimitDisplay: speedLimitDisplay,
-                  bottomBar: bottomBar,
-                  onClockTap: onClockTap,
-                  frameFor: _fullScreenFrame,
-                  videoBuilder: _videoLayer,
                 )
               else
                 ..._commaScreen(
@@ -269,8 +246,8 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
                         opacity: _pillShown ? 1 : 0,
                         duration: const Duration(milliseconds: 220),
                         child: _bottomBarPill
-                            ? BottomBarPill(choice: bottomBar, unit: enhancedUnit(Size(screenW, screenH)))
-                            : LayoutSwitchPill(layout: layout, unit: enhancedUnit(Size(screenW, screenH))),
+                            ? BottomBarPill(choice: bottomBar, unit: commaFourUnit(Size(screenW, screenH)))
+                            : LayoutSwitchPill(layout: layout, unit: commaFourUnit(Size(screenW, screenH))),
                       ),
                     ),
                   ),
@@ -338,7 +315,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
   }
 
   /// the comma 3X's screen at [size]: the camera, the path, the readouts and the border. Fills the screen as Classic,
-  /// and is the small camera in Details, where [alerts] is off because Details shows them across the whole screen, and
+  /// and is the small camera in Detailed, where [alerts] is off because Detailed shows them across the whole screen, and
   /// [developerFigures] because its cards have them
   List<Widget> _commaScreen(
     Size size, {
@@ -450,7 +427,7 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
 
   /// video layer: the camera image zoomed and shifted exactly as the overlay is,
   /// or black placeholder
-  /// Classic's bottom bar, inside the border: the torque bar as in Enhanced, or lane centering's
+  /// Classic's bottom bar, inside the border: the torque bar, or lane centering's
   /// full form at the bottom centre, moved up above a small or mid alert while one is showing
   List<Widget> _classicBottomBar(BottomBar choice, double scale, Size screen, double lift) {
     final st = widget.uiState;
@@ -459,7 +436,10 @@ class _AugmentedRoadViewState extends State<AugmentedRoadView> {
         return [
           Positioned.fill(
             bottom: lift * scale,
-            child: BottomArc(uiState: st, choice: choice, unit: enhancedUnit(screen)),
+            child: CustomPaint(
+              key: const ValueKey('bottomTorqueBar'),
+              painter: TorqueBarPainter(value: st.torqueBarValue, status: st.status, unit: commaFourUnit(screen)),
+            ),
           ),
         ];
       case BottomBarShown.laneCentering:
@@ -703,7 +683,7 @@ const classicLaneCenteringGap = 16.0;
 /// how long the layout's name stays up
 const layoutPillDuration = Duration(milliseconds: 1100);
 
-/// the layout a swipe leads to: Classic, Enhanced, Detailed in order, stopping at the ends
+/// the layout a swipe leads to: Classic then Detailed, stopping at the ends
 OnroadLayout layoutAfterSwipe(OnroadLayout current, {required bool towardsNext}) {
   const order = OnroadLayout.values;
   final i = order.indexOf(current) + (towardsNext ? 1 : -1);

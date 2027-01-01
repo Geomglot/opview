@@ -21,23 +21,19 @@ String speedLimitDisplayLabel(SpeedLimitDisplay d) {
   }
 }
 
-/// which driving display to draw
-enum OnroadLayout { classic, enhanced, detailed, details }
+/// which driving display to draw: the comma 3X's own screen, or that in small with the driving data in cards around it
+enum OnroadLayout { classic, detailed }
 
 String onroadLayoutLabel(OnroadLayout layout) {
   switch (layout) {
     case OnroadLayout.classic:
       return 'Classic';
-    case OnroadLayout.enhanced:
-      return 'Enhanced';
     case OnroadLayout.detailed:
       return 'Detailed';
-    case OnroadLayout.details:
-      return 'Details';
   }
 }
 
-/// what sits at the bottom centre of a layout. Auto: lane centering while it is turned on in
+/// what sits at the bottom centre of the comma's screen. Auto: lane centering while it is turned on in
 /// the comma's settings, the torque bar otherwise
 enum BottomBar { torque, laneCentering, auto, off }
 
@@ -54,29 +50,20 @@ String bottomBarLabel(BottomBar b) {
   }
 }
 
-/// what each layout showed before the choice existed: Classic had no torque bar
-const defaultBottomBars = {
-  OnroadLayout.classic: BottomBar.off,
-  OnroadLayout.enhanced: BottomBar.torque,
-  OnroadLayout.detailed: BottomBar.torque,
-  OnroadLayout.details: BottomBar.off,  // it has none
-};
-
 /// the next choice for a tap on the bottom bar, wrapping round
 BottomBar nextBottomBar(BottomBar b) => BottomBar.values[(b.index + 1) % BottomBar.values.length];
 
-/// what the Enhanced layout was saved as before it was renamed
-const _legacyLayoutNames = {'miciExtended': OnroadLayout.enhanced};
+/// what the views were saved as by builds before there were only two; Enhanced, and anything else, opens Classic
+const _oldLayoutNames = {'details': OnroadLayout.detailed};
 
 const _layoutKey = 'onroad_layout';
 const _speedLimitKey = 'speed_limit_display';
-const _collapsedKey = 'detailed_collapsed_panels';
 const _roadNameKey = 'show_road_name';
 const _brightnessKey = 'screen_brightness';
 const _pipKey = 'picture_in_picture';
 // a new key: 'clock_mode', from before the clock was always shown, could still say off
 const _clock24Key = 'clock_24_hour';
-String _bottomBarKey(OnroadLayout layout) => 'bottom_bar_${layout.name}';
+const _bottomBarKey = 'bottom_bar_classic';  // from when each view had its own
 
 /// the dimmest the brightness slider goes: still readable at night
 const minBrightness = 0.05;
@@ -99,13 +86,7 @@ class AppSettings extends ChangeNotifier {
   /// the last brightness set by hand, for the slider while Auto is on
   double manualBrightness = 0.6;
 
-  /// the bottom bar choice for each layout
-  final Map<OnroadLayout, BottomBar> bottomBars = Map.of(defaultBottomBars);
-
-  BottomBar bottomBarFor(OnroadLayout layout) => bottomBars[layout] ?? defaultBottomBars[layout]!;
-
-  /// Detailed panels the driver has tapped shut, by name
-  final Set<String> collapsedPanels = {};
+  BottomBar bottomBar = BottomBar.off;
 
   /// read saved settings; unknown or missing values keep the defaults
   Future<void> load() async {
@@ -118,14 +99,9 @@ class AppSettings extends ChangeNotifier {
     brightness = savedBrightness == null || savedBrightness < 0 ? null : savedBrightness.clamp(minBrightness, 1.0).toDouble();
     if (savedBrightness != null && savedBrightness >= 0) manualBrightness = brightness!;
     system.setAppBrightness(brightness);
-    collapsedPanels
-      ..clear()
-      ..addAll(prefs.getStringList(_collapsedKey) ?? const []);
-    for (final l in OnroadLayout.values) {
-      bottomBars[l] = _byName(BottomBar.values, prefs.getString(_bottomBarKey(l)), defaultBottomBars[l]!);
-    }
+    bottomBar = _byName(BottomBar.values, prefs.getString(_bottomBarKey), BottomBar.off);
     final savedLayout = prefs.getString(_layoutKey);
-    layout = _legacyLayoutNames[savedLayout] ?? _byName(OnroadLayout.values, savedLayout, OnroadLayout.classic);
+    layout = _oldLayoutNames[savedLayout] ?? _byName(OnroadLayout.values, savedLayout, OnroadLayout.classic);
     notifyListeners();
   }
 
@@ -175,20 +151,12 @@ class AppSettings extends ChangeNotifier {
     await prefs.setBool(_pipKey, value);
   }
 
-  /// open a collapsed Detailed panel, or collapse an open one
-  Future<void> togglePanel(String name) async {
-    if (!collapsedPanels.remove(name)) collapsedPanels.add(name);
+  Future<void> setBottomBar(BottomBar value) async {
+    if (value == bottomBar) return;
+    bottomBar = value;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_collapsedKey, collapsedPanels.toList()..sort());
-  }
-
-  Future<void> setBottomBar(OnroadLayout layout, BottomBar value) async {
-    if (value == bottomBarFor(layout)) return;
-    bottomBars[layout] = value;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_bottomBarKey(layout), value.name);
+    await prefs.setString(_bottomBarKey, value.name);
   }
 
   Future<void> setLayout(OnroadLayout value) async {

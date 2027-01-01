@@ -1,9 +1,8 @@
-// the bottom bar: the torque bar, the lane centering indicator, or nothing, chosen per layout
-// (AppSettings.bottomBars); a tap at the bottom centre of the screen moves to the next choice
+// the bottom bar: the torque bar, the lane centering indicator, or nothing (AppSettings.bottomBar); a tap at the bottom centre of the screen moves to the next choice
+
+import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
-import 'package:opview/selfdrive/ui/onroad/lane_centering.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
 
@@ -23,8 +22,10 @@ BottomBarShown shownBottomBar(BottomBar choice, UIState st) {
   }
 }
 
-/// from the bottom of the screen to the lower edge of the arc: where the torque bar rests
-double bottomArcBottom(double unit) => (22 + enhancedBorderWidth) * unit;
+// torque bar, in comma four pixels (mici torque_bar.py uses a span of 12.7)
+const torqueBarSpanDeg = 8.0;
+const torqueBarRadius = 1200.0;
+const torqueBarInset = 4.0;
 
 /// a tap here moves to the next bottom bar choice: the middle half of the width, the bottom
 /// [bottomBarTapHeight] of the height
@@ -34,40 +35,6 @@ const bottomBarTapHeight = 0.22;
 bool inBottomBarTapZone(Offset p, Size screen) =>
     (p.dx - screen.width / 2).abs() <= screen.width * bottomBarTapWidth / 2 &&
     p.dy >= screen.height * (1 - bottomBarTapHeight);
-
-/// the arc at the bottom centre: the torque bar or the lane centering indicator
-class BottomArc extends StatelessWidget {
-  final UIState uiState;
-  final BottomBar choice;
-  final double unit;  // comma four pixels
-
-  const BottomArc({super.key, required this.uiState, required this.choice, required this.unit});
-
-  @override
-  Widget build(BuildContext context) {
-    final st = uiState;
-    switch (shownBottomBar(choice, st)) {
-      case BottomBarShown.torque:
-        return CustomPaint(
-          key: const ValueKey('bottomTorqueBar'),
-          painter: EnhancedTorqueBarPainter(value: st.torqueBarValue, status: st.status, unit: unit),
-        );
-      case BottomBarShown.laneCentering:
-        return CustomPaint(
-          key: const ValueKey('bottomLaneCentering'),
-          painter: LaneCenteringArcPainter(
-            lc: st.laneCentering,
-            unit: unit,
-            radius: enhancedTorqueRadius,
-            spanDeg: enhancedTorqueAngleSpanDeg,
-            bottom: bottomArcBottom(unit),
-          ),
-        );
-      case BottomBarShown.none:
-        return const SizedBox.shrink();
-    }
-  }
-}
 
 /// the bottom bar's new choice for a moment after a tap, with a dot for each choice
 class BottomBarPill extends StatelessWidget {
@@ -127,4 +94,73 @@ class BottomBarPill extends StatelessWidget {
       ),
     );
   }
+}
+
+// -- torque bar (mici/onroad/torque_bar.py) --
+
+/// arc along the bottom of the screen: grey track, filled from the centre towards
+/// the side the car is steering, turning orange near the limit
+class TorqueBarPainter extends CustomPainter {
+  final double value;  // -1..1
+  final UIStatus status;
+  final double unit;
+
+  const TorqueBarPainter({required this.value, required this.status, required this.unit});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // hidden when nothing is steering
+    if (status == UIStatus.disengaged || status == UIStatus.longOnly) return;
+    final steering = status == UIStatus.engaged || status == UIStatus.latOnly;
+
+    final mag = value.abs();
+    final offset = (_interp(mag, 0.5, 1, 22, 26) + torqueBarInset) * unit;
+    final thickness = _interp(mag, 0.5, 1, 14, 56) * unit;
+    final radius = torqueBarRadius * unit;
+    final midR = radius + thickness / 2;
+    final center = Offset(size.width / 2, size.height + radius - offset);
+    final arc = Rect.fromCircle(center: center, radius: midR);
+
+    const top = -pi / 2;
+    const halfSpan = torqueBarSpanDeg / 2 * pi / 180;
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = thickness
+      ..strokeCap = StrokeCap.round;
+
+    // track
+    final trackAlpha = steering ? _interp(mag, 0.5, 1, 0.25, 0.5) : 0.15;
+    paint.color = Color.fromRGBO(255, 255, 255, trackAlpha);
+    canvas.drawArc(arc, top - halfSpan, 2 * halfSpan, false, paint);
+
+    // fill
+    if (mag > 0.001) {
+      final hot = max(0.0, mag - 0.75) * 4;
+      paint.color = steering
+          ? Color.lerp(const Color(0xE6FFFFFF), const Color(0xFFFF7300), hot)!
+          : const Color(0x59FFFFFF);
+      canvas.drawArc(arc, top, halfSpan * value, false, paint);
+    }
+
+    // centre dot while the bar is thin
+    if (mag < 0.5) {
+      canvas.drawCircle(
+        Offset(center.dx, size.height - offset - thickness / 2),
+        5 * unit,
+        Paint()..color = const Color(0xE6B6B6B6),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(TorqueBarPainter old) =>
+      old.value != value || old.status != status || old.unit != unit;
+}
+
+/// linear interpolation of [x] from [x0]..[x1] to [y0]..[y1], held at the ends
+double _interp(double x, double x0, double x1, double y0, double y1) {
+  if (x <= x0) return y0;
+  if (x >= x1) return y1;
+  return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
 }

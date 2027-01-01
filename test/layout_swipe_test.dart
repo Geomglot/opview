@@ -9,11 +9,9 @@ import 'golden/mock_ui_state.dart';
 
 void main() {
   test('swipes step through the layouts and stop at the ends', () {
-    expect(layoutAfterSwipe(OnroadLayout.classic, towardsNext: true), OnroadLayout.enhanced);
-    expect(layoutAfterSwipe(OnroadLayout.enhanced, towardsNext: true), OnroadLayout.detailed);
-    expect(layoutAfterSwipe(OnroadLayout.detailed, towardsNext: true), OnroadLayout.details);
-    expect(layoutAfterSwipe(OnroadLayout.details, towardsNext: true), OnroadLayout.details);
-    expect(layoutAfterSwipe(OnroadLayout.enhanced, towardsNext: false), OnroadLayout.classic);
+    expect(layoutAfterSwipe(OnroadLayout.classic, towardsNext: true), OnroadLayout.detailed);
+    expect(layoutAfterSwipe(OnroadLayout.detailed, towardsNext: true), OnroadLayout.detailed);
+    expect(layoutAfterSwipe(OnroadLayout.detailed, towardsNext: false), OnroadLayout.classic);
     expect(layoutAfterSwipe(OnroadLayout.classic, towardsNext: false), OnroadLayout.classic);
   });
 
@@ -45,9 +43,9 @@ void main() {
       expect(pillOpacity(tester), 0);
       await tester.dragFrom(const Offset(1300, 600), const Offset(-700, 0));
       await tester.pump();
-      expect(settings.layout, OnroadLayout.enhanced);
+      expect(settings.layout, OnroadLayout.detailed);
       expect(pillOpacity(tester), 1);
-      expect(find.descendant(of: find.byKey(const ValueKey('layoutSwitchPill')), matching: find.text('Enhanced')),
+      expect(find.descendant(of: find.byKey(const ValueKey('layoutSwitchPill')), matching: find.text('Detailed')),
           findsOneWidget);
 
       await tester.dragFrom(const Offset(600, 600), const Offset(700, 0));  // and back

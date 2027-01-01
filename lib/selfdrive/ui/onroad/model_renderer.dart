@@ -24,7 +24,7 @@ const throttleColors = [
   Color.fromARGB(89, 114, 255, 92),
   Color.fromARGB(0, 114, 255, 92),
 ];
-// lead reticle (Enhanced layout): the size of the box in metres
+// lead reticle (picture-in-picture): the size of the box in metres
 const leadBoxWidth = 1.8;
 const leadBoxHeight = 1.5;
 const leadBoxDepth = 1.8;
@@ -50,7 +50,7 @@ Color leadWarnColor(double level) {
 String formatLeadDistance(double metres, bool isMetric) =>
     isMetric ? '${metres.round()} m' : '${(metres * 3.28084).round()} ft';
 
-// path edge lines (Enhanced layout), before the distance fade
+// path edge lines (picture-in-picture), before the distance fade
 const pathEdgeThrottleColor = Color.fromARGB(255, 60, 255, 150);
 const pathEdgeNoThrottleColor = Color.fromARGB(255, 255, 255, 255);
 
@@ -131,7 +131,7 @@ class ModelRendererPainter extends CustomPainter {
   /// the distance tag is kept at or below this y, so it stays clear of the HUD above
   final double leadTagMinTop;
 
-  /// draw lead car markers at all (Enhanced turns them off while disengaged)
+  /// draw lead car markers at all (picture-in-picture turns them off while disengaged)
   final bool showLeads;
 
   /// path fill strength: 1 is stock; above 1 is more solid (alpha scaled, capped at opaque)

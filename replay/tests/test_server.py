@@ -19,9 +19,9 @@ def test_params_list_matches_the_single_source():
 
 
 def test_settings_defaults_and_validation():
-  s = params.settings_from_dict({"view": "detailed", "collapsed_panels": ["lead"], "width": "1280"})
-  assert s["view"] == "detailed" and s["width"] == 1280 and s["bottom_bar"] is None
-  for bad in ({"view": "fancy"}, {"nope": 1}, {"collapsed_panels": ["x"]}):
+  s = params.settings_from_dict({"view": "detailed", "width": "1280"})
+  assert s["view"] == "detailed" and s["width"] == 1280 and s["bottom_bar"] == "off"
+  for bad in ({"view": "fancy"}, {"nope": 1}, {"bottom_bar": "x"}):
     try:
       params.settings_from_dict(bad)
     except ValueError:

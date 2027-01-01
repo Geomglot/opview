@@ -32,12 +32,9 @@ const _gpuResetMs = 5000;
 
 /// what the window's option form calls the screen's current settings
 Map<String, Object?> optionsFrom(AppSettings s) {
-  final bar = s.bottomBarFor(s.layout);
   return {
     'view': s.layout.name,
-    // the app's own choice for this view stays "App default", so it follows the view if that is changed later
-    'bottom_bar': bar == defaultBottomBars[s.layout] ? null : bar.name,
-    'collapsed_panels': [...s.collapsedPanels],
+    'bottom_bar': s.bottomBar.name,
     'clock': s.clockMode.name,
     'speed_limit': s.speedLimitDisplay.name,
     'road_name': s.showRoadName ? 'show' : 'hide',
@@ -57,18 +54,8 @@ bool applyOptions(AppSettings s, Map<String, Object?> options) {
   final before = optionsFrom(s).toString();
   final view = byName(OnroadLayout.values, options['view']);
   if (view != null) s.layout = view;
-  if (options.containsKey('bottom_bar')) {
-    final bar = options['bottom_bar'];
-    // "App default" is the view's own bar
-    final chosen = bar == null ? defaultBottomBars[s.layout]! : byName(BottomBar.values, bar);
-    if (chosen != null) s.bottomBars[s.layout] = chosen;
-  }
-  final panels = options['collapsed_panels'];
-  if (panels is List) {
-    s.collapsedPanels
-      ..clear()
-      ..addAll(panels.cast<String>());
-  }
+  final bar = byName(BottomBar.values, options['bottom_bar']);
+  if (bar != null) s.bottomBar = bar;
   final clock = byName(ClockMode.values, options['clock']);
   if (clock != null) s.clockMode = clock;
   final limit = byName(SpeedLimitDisplay.values, options['speed_limit']);

@@ -11,7 +11,7 @@ import 'package:opview/studio/version.dart';
 Map<String, dynamic> job(Map<String, dynamic> over) => {
       'clip': 'c', 'output': 'o', 'ffmpeg': 'f', 'encoder': 'e', 'video_inputs': ['a'], 'skip_frames': 0, 'frame_count': 1,
       'video_width': 4, 'video_height': 2, 'width': 8, 'height': 4, 'fps': 20, 'bitrate': '8M', 'view': 'classic',
-      'bottom_bar': null, 'collapsed_panels': <String>[], 'clock': 'h12', ...over,
+      'bottom_bar': 'off', 'clock': 'h12', ...over,
     };
 
 void main() {
@@ -70,15 +70,13 @@ void main() {
       expect(ReplayJob.fromJson(job({'view': 'detailed'})).settings().layout, OnroadLayout.detailed);
     });
 
-    test("no bottom bar choice keeps the app's default for the view", () {
-      final s = ReplayJob.fromJson(job({'view': 'enhanced'})).settings();
-      expect(s.bottomBarFor(OnroadLayout.enhanced), defaultBottomBars[OnroadLayout.enhanced]);
+    test('no bottom bar choice shows none, as the app does', () {
+      expect(ReplayJob.fromJson(job({})).settings().bottomBar, BottomBar.off);
     });
 
-    test('bottom bar and folded panels come from the job', () {
-      final s = ReplayJob.fromJson(job({'view': 'detailed', 'bottom_bar': 'laneCentering', 'collapsed_panels': ['lead'], 'clock': 'h24'})).settings();
-      expect(s.bottomBarFor(OnroadLayout.detailed), BottomBar.laneCentering);
-      expect(s.collapsedPanels, {'lead'});
+    test('the bottom bar and clock come from the job', () {
+      final s = ReplayJob.fromJson(job({'view': 'detailed', 'bottom_bar': 'laneCentering', 'clock': 'h24'})).settings();
+      expect(s.bottomBar, BottomBar.laneCentering);
       expect(s.clockMode, ClockMode.h24);
     });
   });
@@ -89,13 +87,11 @@ void main() {
         ..layout = OnroadLayout.detailed
         ..clockMode = ClockMode.h24
         ..speedLimitDisplay = SpeedLimitDisplay.always
+        ..bottomBar = BottomBar.auto
         ..showRoadName = false;
-      s.bottomBars[OnroadLayout.detailed] = BottomBar.off;
-      s.collapsedPanels.add('lead');
       expect(optionsFrom(s), {
         'view': 'detailed',
-        'bottom_bar': 'off',
-        'collapsed_panels': ['lead'],
+        'bottom_bar': 'auto',
         'clock': 'h24',
         'speed_limit': 'always',
         'road_name': 'hide',
@@ -108,8 +104,7 @@ void main() {
       s.addListener(() => told++);
       final options = {
         'view': 'detailed',
-        'bottom_bar': 'off',
-        'collapsed_panels': ['lead'],
+        'bottom_bar': 'auto',
         'clock': 'h24',
         'speed_limit': 'always',
         'road_name': 'hide',
@@ -120,12 +115,6 @@ void main() {
       expect(optionsFrom(s), {...options}..remove('resolution'));
       expect(applyOptions(s, options), isFalse, reason: 'nothing new, so the screen is not redrawn');
       expect(told, 1);
-      applyOptions(s, {'bottom_bar': null});
-      expect(s.bottomBarFor(OnroadLayout.detailed), BottomBar.torque, reason: 'App default is the view\'s own bar');
-    });
-
-    test('leave the app default as the app default', () {
-      expect(optionsFrom(AppSettings())['bottom_bar'], isNull);
     });
 
     test('a speed limit and road name choice carries through to a render', () {

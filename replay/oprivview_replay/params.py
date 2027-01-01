@@ -23,16 +23,16 @@ class Param:
 
 
 PARAMS = (
-  Param("view", "Which GeoRivView screen layout to draw", "classic", ("classic", "enhanced", "detailed", "details")),
-  Param("bottom_bar", "App default is what the app normally shows for this view", None,
-        ("torque", "laneCentering", "auto", "off")),
+  Param("view", "Classic is the comma 3X's own screen. Detailed has that in small, with the driving data in cards around it", "classic",
+        ("classic", "detailed")),
+  Param("bottom_bar", "What sits at the bottom of the comma's screen. Automatic shows lane centering while it is on, and the torque bar otherwise",
+        "off", ("torque", "laneCentering", "auto", "off")),
   Param("detail", "Full uses the complete log and camera video. Log with small video has the path and lane lines over a lower "
         "resolution picture. Quick uses only the small files, with no path or lane lines. Automatic uses the best the drive has",
         "auto", ("auto", "full", "logs", "quick")),
   Param("camera", "Automatic follows the app, which uses the wide camera at low speed as the comma does: in experimental mode, "
         "or on branches without it whenever openpilot controls the speed", "auto",
         ("auto", "road", "wide")),
-  Param("collapsed_panels", "Detailed view only: the panels to fold shut", (), ("steering", "driver", "longitudinal", "lead"), many=True),
   Param("clock", "", "h12", ("h12", "h24")),
   Param("speed_limit", "Automatic shows it once the comma has a speed limit", "auto", ("auto", "always", "off")),
   Param("road_name", "", "show", ("show", "hide")),

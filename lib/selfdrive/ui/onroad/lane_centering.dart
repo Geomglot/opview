@@ -9,11 +9,7 @@
 // painted-line mark are latched: replaced twice a second by a summary of the half second just
 // ended, so a figure stands long enough to be read and a flickering state does not flash.
 //
-// Three forms:
-//   - LaneCenteringArcPainter: the bar, bent like the torque bar and in the same place
-//     (Enhanced, Detailed, and Classic's torque slot)
-//   - LaneCenteringCaption: one latched line of text above the arc (Enhanced)
-//   - LaneCenteringPill: the device's full form, text over a straight bar (Classic)
+// Drawn as the device's full form, text over a straight bar: LaneCenteringPill
 
 import 'dart:math';
 
@@ -244,111 +240,6 @@ class LaneCenteringIndicator {
 
 // -- drawing --
 
-/// the bar, bent along the same arc as the Enhanced torque bar and in the same place
-class LaneCenteringArcPainter extends CustomPainter {
-  final LaneCenteringIndicator lc;
-  final double unit;      // comma four pixels
-  final double radius;    // the torque bar's radius
-  final double spanDeg;   // the torque bar's span
-  final double bottom;    // from the bottom of the screen to the arc's lower edge
-
-  // repaint keys: the indicator is mutated in place
-  final double _fraction;
-  final bool _active;
-  final Color _color;
-  final int _lineSide;
-
-  LaneCenteringArcPainter({
-    required this.lc,
-    required this.unit,
-    required this.radius,
-    required this.spanDeg,
-    required this.bottom,
-  })  : _fraction = lc.barFraction,
-        _active = lc.active,
-        _color = lc.color,
-        _lineSide = lc.shownLineSide;
-
-  static const thickness = 14.0;  // comma four pixels, the torque bar's resting thickness
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (!lc.visible) return;
-    final t = thickness * unit;
-    final r = radius * unit;
-    final midR = r + t / 2;
-    final center = Offset(size.width / 2, size.height + r - bottom);
-    final arc = Rect.fromCircle(center: center, radius: midR);
-    const top = -pi / 2;
-    final halfSpan = spanDeg / 2 * pi / 180;
-
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = t
-      ..strokeCap = StrokeCap.round;
-
-    void arcPart(double start, double sweep, Color c) {
-      final shadowCenter = center.translate(0.8 * unit, 0.8 * unit);
-      canvas.drawArc(Rect.fromCircle(center: shadowCenter, radius: midR), start, sweep, false, stroke..color = _shadow);
-      canvas.drawArc(arc, start, sweep, false, stroke..color = c);
-    }
-
-    // track: drawn without a shadow, as the torque bar's is
-    canvas.drawArc(arc, top - halfSpan, 2 * halfSpan, false, stroke..color = _track);
-
-    // a point on the arc's middle line, [a] radians from the top, [dr] further out
-    Offset at(double a, [double dr = 0]) =>
-        center + Offset(sin(a) * (midR + dr), -cos(a) * (midR + dr));
-
-    // half scale graduations
-    final tick = Paint()
-      ..color = _graduation
-      ..strokeWidth = max(1.0, t * 0.14);
-    for (final f in const [-0.5, 0.5]) {
-      final a = halfSpan * f;
-      canvas.drawLine(at(a, -t * 0.28), at(a, t * 0.28), tick);
-    }
-
-    if (_active) {
-      final sweep = halfSpan * _fraction;
-      if (sweep.abs() * midR >= 1.0) arcPart(top, sweep, _color);
-    } else {
-      // a stub at the center: gray when gated, dim white while holding
-      canvas.drawCircle(at(0), max(1.5 * unit, t * 0.28), Paint()..color = _color);
-    }
-
-    // the detent sits on top so the center stays readable at any fill
-    canvas.drawLine(
-      at(0, -t * 0.8),
-      at(0, t * 0.8),
-      Paint()
-        ..color = _detent
-        ..strokeWidth = max(2.0, t * 0.14),
-    );
-
-    if (_lineSide != 0) {
-      // One-Line Mode: a painted line standing just beyond the end of the arc on its line's side
-      final a = (halfSpan + (t * 0.9) / midR) * _lineSide;
-      final mark = Paint()
-        ..strokeWidth = max(3.0, t * 0.3)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(at(a, -t).translate(0.8 * unit, 0.8 * unit), at(a, t).translate(0.8 * unit, 0.8 * unit),
-          mark..color = _shadow);
-      canvas.drawLine(at(a, -t), at(a, t), mark..color = Colors.white);
-    }
-  }
-
-  @override
-  bool shouldRepaint(LaneCenteringArcPainter old) =>
-      old._fraction != _fraction ||
-      old._active != _active ||
-      old._color != _color ||
-      old._lineSide != _lineSide ||
-      old.lc.visible != lc.visible ||
-      old.unit != unit ||
-      old.bottom != bottom;
-}
-
 /// the bar straight, as in the device's full form
 class LaneCenteringBarPainter extends CustomPainter {
   final LaneCenteringIndicator lc;
@@ -540,42 +431,6 @@ class LaneCenteringPill extends StatelessWidget {
           SizedBox(height: 30 * scale),
         ],
       ),
-    );
-  }
-}
-
-/// one latched line of figures, for above the arc in the Enhanced layout. Each half keeps to
-/// its own side of the centre line, [halfGap] clear of it, so a wide left half never crosses it
-class LaneCenteringCaption extends StatelessWidget {
-  final LaneCenteringIndicator lc;
-  final bool isMetric;
-  final double unit;  // comma four pixels
-
-  static const halfGap = 14.0;
-
-  const LaneCenteringCaption({super.key, required this.lc, required this.isMetric, required this.unit});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!lc.visible) return const SizedBox.shrink();
-    final figures = _figures(lc, isMetric: isMetric, size: 11 * unit);
-    return Row(
-      key: const ValueKey('laneCenteringCaption'),
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(right: halfGap * unit),
-            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.bottomRight, child: figures[0]),
-          ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(left: halfGap * unit),
-            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.bottomLeft, child: figures[1]),
-          ),
-        ),
-      ],
     );
   }
 }

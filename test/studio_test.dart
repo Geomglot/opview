@@ -10,7 +10,7 @@ import 'package:opview/studio/studio_api.dart';
 import 'package:opview/studio/studio_page.dart';
 
 const _params = [
-  {'name': 'view', 'label': 'view', 'help': 'layout', 'default': 'classic', 'choices': ['classic', 'enhanced', 'detailed'], 'kind': 'text', 'many': false},
+  {'name': 'view', 'label': 'view', 'help': 'layout', 'default': 'classic', 'choices': ['classic', 'detailed'], 'kind': 'text', 'many': false},
   {'name': 'bottom_bar', 'label': 'bottom bar', 'help': 'bar', 'default': null, 'choices': ['torque', 'laneCentering', 'auto', 'off'], 'kind': 'text', 'many': false},
   {'name': 'collapsed_panels', 'label': 'collapsed panels', 'help': 'panels', 'default': [], 'choices': ['steering', 'lead'], 'kind': 'text', 'many': true},
 ];

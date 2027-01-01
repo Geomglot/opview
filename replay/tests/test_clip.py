@@ -21,14 +21,6 @@ def test_settings_missing_from_the_log_fall_back_to_off():
   assert params["SPCruiseSpeedOffset"] == 0
 
 
-def test_panel_choices_match_the_names_the_app_checks():
-  from pathlib import Path
-  from oprivview_replay.params import PARAMS
-  source = (Path(__file__).parents[2] / "lib/selfdrive/ui/onroad/detailed/detailed_layout.dart").read_text()
-  panels = next(p for p in PARAMS if p.name == "collapsed_panels")
-  assert all(f"collapsedPanels.contains('{name}')" in source for name in panels.choices)
-
-
 def test_a_branch_without_experimental_mode_says_whether_openpilot_controls_longitudinal():
   from oprivview_replay import logs
   cp = logs._car.CarParams.new_message()

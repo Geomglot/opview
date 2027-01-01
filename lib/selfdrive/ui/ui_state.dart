@@ -840,7 +840,7 @@ class UIState extends ChangeNotifier {
     return null;
   }
 
-  /// steering effort for the Enhanced layout's torque bar, -1..1 (mici torque_bar.py).
+  /// steering effort for the torque bar, -1..1 (mici torque_bar.py).
   /// angle and curvature control have no torque, so the device estimates it from
   /// lateral acceleration; it also removes road roll, which opview is not sent
   double get torqueBarValue {

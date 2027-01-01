@@ -1,13 +1,13 @@
-// Details view: the comma 3X's screen in a small window, with everything the comma sends in cards around it
+// Detailed: the comma 3X's screen in a small window, with everything the comma sends in cards around it
 //
-//   row 1: STEERING (wide)                          | the comma 3X's screen, small
+//   row 1: STEERING (wider) | SPEED LIMIT          | the comma 3X's screen, small
 //   row 2: LONGITUDINAL | LEAD | DRIVER & ROAD
 //   strip: the driving model in use, the road, and the comma's health
 //
 // on a screen taller than it is wide: the camera on top and the cards under it, scrolling
 //
 // The cards, the grid and their look are ported from RiView by Gerrylum and contributors
-// (https://github.com/gerrylum/RiView), whose Details view grew out of the Detailed layout here.
+// (https://github.com/gerrylum/RiView), whose Details view grew out of the first Detailed layout here.
 // Every size is an Rv token times `k`; each card shows what its own height has room for
 
 import 'dart:math';
@@ -16,11 +16,11 @@ import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/details/rv.dart';
 import 'package:opview/selfdrive/ui/onroad/alert_renderer.dart';
 import 'package:opview/selfdrive/ui/onroad/clock_renderer.dart';
-import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
-import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
 import 'package:opview/selfdrive/ui/onroad/developer_ui.dart' show formatBearing;
 import 'package:opview/selfdrive/ui/onroad/exp_button.dart' show angleColor, torqueColor;
 import 'package:opview/selfdrive/ui/onroad/model_renderer.dart';
+import 'package:opview/selfdrive/ui/onroad/readouts.dart';
+import 'package:opview/selfdrive/ui/onroad/speed_limit_renderer.dart' show SpeedLimitSign, formatAheadDistance;
 import 'package:opview/selfdrive/ui/onroad/throttled.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
@@ -41,8 +41,8 @@ double _figures(bool large) {
 /// the multiplier for every token: 1 on a 960 x 600 screen
 double detailsScale(Size s) => s.width >= s.height ? min(s.width / 960, s.height / 600) : s.width / 420;
 
-/// the first row is the STEERING card and the camera, the second LONGITUDINAL and LEAD under STEERING, and
-/// DRIVER & ROAD under the camera; every edge lines up
+/// the first row is the STEERING and SPEED LIMIT cards and the camera, the second LONGITUDINAL and LEAD under the
+/// cards, and DRIVER & ROAD under the camera
 Widget _grid({required double k, required double aspect, required Widget wide, required Widget side, required List<Widget> bottom}) {
   return LayoutBuilder(builder: (context, c) {
     final gap = Rv.s8 * k;
@@ -176,13 +176,26 @@ class _Cards extends StatelessWidget {
         gap,
         Expanded(
           child: ListView(children: [
-            for (final card in [_steering(), ...cards]) Padding(padding: EdgeInsets.only(bottom: Rv.s8 * k), child: SizedBox(height: 300 * k, child: card)),
+            for (final card in [_steering(), _speedLimit(), ...cards]) Padding(padding: EdgeInsets.only(bottom: Rv.s8 * k), child: SizedBox(height: 300 * k, child: card)),
           ]),
         ),
       ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(child: _grid(k: k, aspect: aspect, wide: _steering(), side: window, bottom: cards)),
+      Expanded(
+        child: _grid(
+          k: k,
+          aspect: aspect,
+          // STEERING has two columns of figures, SPEED LIMIT one
+          wide: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(flex: 16, child: _steering()),
+            SizedBox(width: Rv.s8 * k),
+            Expanded(flex: 9, child: _speedLimit()),
+          ]),
+          side: window,
+          bottom: cards,
+        ),
+      ),
       gap,
       _strip(),
     ]);
@@ -195,14 +208,14 @@ class _Cards extends StatelessWidget {
     final calibrated = st.calStatus == 'calibrated';
     final readings = [
       ('GEAR', formatGear(st.gearShifter), Rv.text),
-      if (st.gpsSeen) ('HEADING', st.gpsBearing == null ? detailedNoValue : formatBearing(st.gpsBearing).replaceFirst(' |', ''), Rv.text),
+      if (st.gpsSeen) ('HEADING', st.gpsBearing == null ? noValue : formatBearing(st.gpsBearing).replaceFirst(' |', ''), Rv.text),
       if (st.gpsSeen) ('ALTITUDE', _altitude(), Rv.text),
-      ('CPU', seen ? '${st.cpuTempC.round()}°C' : detailedNoValue, Rv.text),
-      ('MEM', seen ? '${st.memoryUsagePercent}%' : detailedNoValue, Rv.text),
-      ('DISK', seen ? '${(100 - st.freeSpacePercent).round()}%' : detailedNoValue, Rv.text),
-      ('POWER', seen ? '${st.powerDrawW.toStringAsFixed(1)} W' : detailedNoValue, Rv.text),
+      ('CPU', seen ? '${st.cpuTempC.round()}°C' : noValue, Rv.text),
+      ('MEM', seen ? '${st.memoryUsagePercent}%' : noValue, Rv.text),
+      ('DISK', seen ? '${(100 - st.freeSpacePercent).round()}%' : noValue, Rv.text),
+      ('POWER', seen ? '${st.powerDrawW.toStringAsFixed(1)} W' : noValue, Rv.text),
       ('WI-FI', '${networkBars(st.networkStrength)}/4', Rv.text),
-      ('CALIB', calibrated ? '100%' : (st.calPerc > 0 ? '${st.calPerc}%' : detailedNoValue), calibrated ? _green : _orange),
+      ('CALIB', calibrated ? '100%' : (st.calPerc > 0 ? '${st.calPerc}%' : noValue), calibrated ? _green : _orange),
     ];
     Widget figure(String label, Widget value) => Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -213,7 +226,7 @@ class _Cards extends StatelessWidget {
     final model = Row(children: [
       Flexible(
         child: figure('DRIVING MODEL',
-            Text(name.isEmpty ? detailedNoValue : name, key: const ValueKey('detailsModel'), maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(value))),
+            Text(name.isEmpty ? noValue : name, key: const ValueKey('detailsModel'), maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(value))),
       ),
       if (st.bigModelDriving) ...[SizedBox(width: Rv.s8 * k), _chip('BIG', _blue, key: const ValueKey('detailsBigModel'))],
     ]);
@@ -256,7 +269,7 @@ class _Cards extends StatelessWidget {
 
   String _altitude() {
     final m = st.gpsAltitude;
-    if (m == null) return detailedNoValue;
+    if (m == null) return noValue;
     return st.isMetric ? '${m.round()} m' : '${(m * 3.28084).round()} ft';
   }
 
@@ -281,18 +294,18 @@ class _Cards extends StatelessWidget {
         final pairs = [
           [
             ('Rate', '${st.steeringRateDeg.toStringAsFixed(1)}°/s', Rv.text),
-            ('Torque cmd', on ? '${(st.torqueOutput * 100).round()}%' : detailedNoValue, Rv.text),
+            ('Torque cmd', on ? '${(st.torqueOutput * 100).round()}%' : noValue, Rv.text),
           ],
           [
             ('Driver torque', st.steeringTorque.toStringAsFixed(1), Rv.text),
-            ('Lat accel', on ? formatAccelPair(st.latAccelWant, st.latAccelGot) : '$detailedNoValue / ${_accel(st.latAccelGot)}', Rv.text),
+            ('Lat accel', on ? formatAccelPair(st.latAccelWant, st.latAccelGot) : '$noValue / ${_accel(st.latAccelGot)}', Rv.text),
           ],
           // the 3X's FRIC. and L.A.F., green once the comma trusts what it has learned; or its E.T. on cars that do not
           // steer by torque
           if (st.lateralControlKind == 'angleState' || st.lateralControlKind == 'pidState')
             [
               ('Truck torque', st.steeringTorqueEps.abs().toStringAsFixed(1), Rv.text),
-              ('Desired angle', on ? formatSteeringAngle(st.desiredSteerDeg) : detailedNoValue, Rv.text),
+              ('Desired angle', on ? formatSteeringAngle(st.desiredSteerDeg) : noValue, Rv.text),
             ]
           else if (st.torqueParamsSeen || st.torqueParamsByHand)
             [
@@ -320,7 +333,7 @@ class _Cards extends StatelessWidget {
               Row(children: [Expanded(child: _kv(a, av, color: ac)), col, Expanded(child: _kv(b, bv, color: bc))]),
             // across both columns: its words are longer than one has room for
             if (rows > pairs.length && centering.isNotEmpty)
-              _kv('Centering', centering[1].$2 == detailedNoValue ? centering[0].$2 : '${centering[0].$2} · ${centering[1].$2}', color: centering[0].$3),
+              _kv('Centering', centering[1].$2 == noValue ? centering[0].$2 : '${centering[0].$2} · ${centering[1].$2}', color: centering[0].$3),
           ],
         );
         return _card(
@@ -365,6 +378,40 @@ class _Cards extends StatelessWidget {
         );
       });
 
+  /// the limit and what Speed Limit Assist is doing about it
+  Widget _speedLimit() => _fitted((h) {
+        final large = _large(h);
+        final sign = SpeedLimitSign.from(st);
+        final assist = st.speedLimitMode == speedLimitModeAssist;
+        final (state, stateColor) = speedLimitAssistWords(st);
+        final ahead = st.speedLimitAheadValid && st.speedLimitAhead > 0 && st.speedLimitAhead != st.speedLimit;
+        final offset = (st.speedLimitOffset * st.speedConv).round();
+        final rows = [
+          _kv('Assist', state, color: stateColor),
+          // before the others: where only three rows fit, this is the one to keep
+          if (ahead) _kv('Ahead', '${(st.speedLimitAhead * st.speedConv).round()} in ${formatAheadDistance(st.speedLimitAheadDistance, st.isMetric)}'),
+          _kv('Source', switch (st.speedLimitSource) { 'car' => 'car', 'map' => 'map', _ => noValue }),
+          _kv('Offset', sign.hasLimit ? '${offset > 0 ? '+' : ''}$offset' : noValue),
+        ];
+        final n = ((h - (_figures(large) + Rv.s8) * k) / _rowH).floor().clamp(0, rows.length);
+        final unit = st.isMetric ? 'km/h' : 'mph';
+        final holding = assist && st.slaActive && st.slaTarget > 0;
+        return _card(
+          'SPEED LIMIT',
+          [if (assist) _chip(st.slaPaused ? 'SLA OFF' : 'SLA', st.slaPaused ? _orange : _green, solid: holding && !st.slaPaused)],
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              // grey: the last limit seen, as on the sign
+              Expanded(child: _big('LIMIT', sign.hasLimit ? sign.value : noValue, color: st.speedLimitValid ? Rv.text : _dim, large: large)),
+              SizedBox(width: Rv.s16 * k),
+              Expanded(child: _big('HOLDING', holding ? '${(st.slaTarget * st.speedConv).round()}' : noValue, unitText: unit, color: holding ? _green : _dim, large: large)),
+            ]),
+            SizedBox(height: Rv.s8 * k),
+            ...rows.take(n),
+          ]),
+        );
+      });
+
   Widget _longitudinal() => _fitted((h) {
         final pedals = [if (st.gasPressed) 'throttle', if (st.brakePressed) 'brake'];
         final large = _large(h);
@@ -389,7 +436,7 @@ class _Cards extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                Expanded(child: _big('COMMAND', st.longActive ? _accel(st.accelCommand) : detailedNoValue, unitText: 'm/s²', large: large)),
+                Expanded(child: _big('COMMAND', st.longActive ? _accel(st.accelCommand) : noValue, unitText: 'm/s²', large: large)),
                 SizedBox(width: Rv.s24 * k),
                 Expanded(child: _big('ACTUAL', _accel(st.aEgo), unitText: 'm/s²', large: large)),
               ]),
@@ -411,20 +458,20 @@ class _Cards extends StatelessWidget {
         final dRel = lead == null ? 0.0 : numOf(lead, 'dRel'), vRel = lead == null ? 0.0 : numOf(lead, 'vRel');
         final color = lead == null ? _dim : leadWarnColor(leadWarnLevel(dRel, vRel));
         final speedUnit = st.isMetric ? 'km/h' : 'mph';
-        final (distance, distanceUnit) = lead == null ? (enhancedNoLeadValue, '') : _split(formatLeadDistance(dRel, st.isMetric));
+        final (distance, distanceUnit) = lead == null ? (noLeadValue, '') : _split(formatLeadDistance(dRel, st.isMetric));
         final gap = lead != null && st.vEgo > 0.5 ? dRel / st.vEgo : null;
         final ttl = lead == null ? null : timeToLead(dRel, vRel);
         final two = st.leadTwo;
-        var second = detailedNoValue;
+        var second = noValue;
         if (lead != null && two != null && isLeadPresent(two) && (numOf(two, 'dRel') - dRel).abs() > 3.0) {
           second = formatLeadDistance(numOf(two, 'dRel'), st.isMetric);
         }
-        String or(String v) => lead == null ? enhancedNoLeadValue : v;
+        String or(String v) => lead == null ? noLeadValue : v;
         final rows = [
           _kv('Closing', or(formatLeadRelSpeed(vRel, st.speedConv, speedUnit)), color: lead == null ? _dim : Rv.text),
           _kv('Lead speed', or('${max(0.0, (st.vEgo + vRel) * st.speedConv).round()} $speedUnit'), color: lead == null ? _dim : Rv.text),
-          _kv('Time to impact', or(ttl != null && ttl < 99 ? '${ttl.toStringAsFixed(1)} s' : detailedNoValue), color: lead == null ? _dim : Rv.text),
-          _kv('Second lead', or(second), color: lead == null ? _dim : (second == detailedNoValue ? Rv.text : detailedSecondLeadColor)),
+          _kv('Time to impact', or(ttl != null && ttl < 99 ? '${ttl.toStringAsFixed(1)} s' : noValue), color: lead == null ? _dim : Rv.text),
+          _kv('Second lead', or(second), color: lead == null ? _dim : (second == noValue ? Rv.text : secondLeadTeal)),
         ];
         // the rows that fit, Closing and Time to impact first; then the gap bar under them
         const keep = [0, 2, 1, 3];
@@ -440,7 +487,7 @@ class _Cards extends StatelessWidget {
               Row(children: [
                 Expanded(child: _big('DISTANCE', distance, unitText: distanceUnit, color: color, large: large)),
                 SizedBox(width: Rv.s24 * k),
-                Expanded(child: _big('GAP', lead == null ? enhancedNoLeadValue : (gap == null ? detailedNoValue : gap.toStringAsFixed(1)),
+                Expanded(child: _big('GAP', lead == null ? noLeadValue : (gap == null ? noValue : gap.toStringAsFixed(1)),
                     unitText: lead == null ? '' : 's', color: color, large: large)),
               ]),
               SizedBox(height: Rv.s8 * k),
@@ -465,11 +512,11 @@ class _Cards extends StatelessWidget {
         final barsRoom = (3 * (4 * Rv.s8 + 15 + 1) + Rv.s8) * k + _rowH;
         final bars = h >= barsRoom;
         final below = h >= barsRoom + Rv.chip * k;
-        final attentionValue = seen ? '${attention.round()}%' : detailedNoValue;
+        final attentionValue = seen ? '${attention.round()}%' : noValue;
         final attentionColor = st.dmAwarenessUnfull ? _orange : _green;
-        final left = probs.length > 1 ? prob(1).toStringAsFixed(2) : detailedNoValue;
-        final right = probs.length > 2 ? prob(2).toStringAsFixed(2) : detailedNoValue;
-        final monitoring = _kv('Monitoring', st.dmPolicy.isEmpty ? detailedNoValue : st.dmPolicy);
+        final left = probs.length > 1 ? prob(1).toStringAsFixed(2) : noValue;
+        final right = probs.length > 2 ? prob(2).toStringAsFixed(2) : noValue;
+        final monitoring = _kv('Monitoring', st.dmPolicy.isEmpty ? noValue : st.dmPolicy);
         return _card(
           'DRIVER & ROAD',
           [
@@ -529,20 +576,25 @@ class _Cards extends StatelessWidget {
         children: [
           SizedBox(
             height: Rv.chip * k,
-            child: Row(children: [
-              Text(_sentence(title), maxLines: 1, softWrap: false, style: _ts(Rv.headline)),
-              SizedBox(width: Rv.s8 * k),
-              // the chips scale down rather than push the title
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    for (var i = 0; i < chips.length; i++) ...[if (i > 0) SizedBox(width: Rv.s8 * k), chips[i]],
-                  ]),
+            child: LayoutBuilder(
+              builder: (context, c) => Row(children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: 0.6 * c.maxWidth),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(_sentence(title), maxLines: 1, softWrap: false, style: _ts(Rv.headline))),
                 ),
-              ),
-            ]),
+                SizedBox(width: Rv.s8 * k),
+                // the chips scale down rather than push the title
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (var i = 0; i < chips.length; i++) ...[if (i > 0) SizedBox(width: Rv.s8 * k), chips[i]],
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
           ),
           SizedBox(height: Rv.s12 * k),
           Expanded(child: body),
@@ -677,7 +729,7 @@ class _Cards extends StatelessWidget {
             decoration: BoxDecoration(color: Rv.bg, borderRadius: BorderRadius.circular(Rv.rControl * k)),
             padding: EdgeInsets.symmetric(vertical: Rv.s8 * k),
             child: CustomPaint(
-              painter: DetailedTracePainter(want: want, got: got, gotColor: _blue, lo: lo, hi: hi, unit: Rv.s2 * k),
+              painter: TracePainter(want: want, got: got, gotColor: _blue, lo: lo, hi: hi, unit: Rv.s2 * k),
               child: const SizedBox.expand(),
             ),
           ),

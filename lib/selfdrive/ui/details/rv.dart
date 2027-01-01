@@ -1,4 +1,4 @@
-// The look of the Details view: spacing, sizes, corners, type and colours, in points to be multiplied by detailsScale.
+// The look of the Detailed view: spacing, sizes, corners, type and colours, in points to be multiplied by detailsScale.
 // From RiView by Gerrylum and contributors (https://github.com/gerrylum/RiView)
 
 import 'package:flutter/material.dart';

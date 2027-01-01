@@ -1,5 +1,5 @@
 // settings menu — opened by a long press on the driving display, or from the
-// connecting screen. A dark panel in the style of the Enhanced layout's pills, in two
+// connecting screen. A dark panel in the style of picture-in-picture's pills, in two
 // columns: what the screen shows on the left (layout, speed limit, brightness), the
 // comma, the road name and app updates on the right
 
@@ -28,7 +28,7 @@ Future<void> showSettingsDialog(
   return showDialog<void>(
     context: context,
     builder: (dialogContext) {
-      // sized like the Enhanced layout: in comma four pixels, scaled to the screen
+      // sized in comma four pixels, scaled to the screen
       final screen = MediaQuery.sizeOf(dialogContext);
       final unit = min(screen.height / 240.0, screen.width / 536.0);
       return Center(
@@ -126,15 +126,10 @@ class _SettingsBody extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _label('LAYOUT'),
+                  _label('VIEW'),
                   _choices<OnroadLayout>(OnroadLayout.values, settings.layout, onroadLayoutLabel, settings.setLayout),
-                  if (settings.layout != OnroadLayout.details) _label('BOTTOM BAR · ${onroadLayoutLabel(settings.layout).toUpperCase()}'),
-                  if (settings.layout != OnroadLayout.details) _choices<BottomBar>(
-                    BottomBar.values,
-                    settings.bottomBarFor(settings.layout),
-                    bottomBarLabel,
-                    (v) => settings.setBottomBar(settings.layout, v),
-                  ),
+                  _label('BOTTOM BAR'),
+                  _choices<BottomBar>(BottomBar.values, settings.bottomBar, bottomBarLabel, settings.setBottomBar),
                   _label('SPEED LIMIT'),
                   _choices<SpeedLimitDisplay>(
                     SpeedLimitDisplay.values,
@@ -142,7 +137,7 @@ class _SettingsBody extends StatelessWidget {
                     speedLimitDisplayLabel,
                     settings.setSpeedLimitDisplay,
                   ),
-                  _note('All layouts. Auto hides it until the comma has a speed limit'),
+                  _note('Auto hides it until the comma has a speed limit'),
                   _label('BRIGHTNESS'),
                   _brightnessRow(),
                   _note('Auto follows the head unit. Set here, it applies while GeoRivView is open'),

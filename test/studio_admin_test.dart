@@ -72,7 +72,7 @@ void main() {
     final job = ReplayJob.fromJson({
       'clip': 'c', 'output': 'o', 'ffmpeg': 'f', 'encoder': 'e', 'video_inputs': ['a', 'b'], 'skip_frames': 0, 'frame_count': 100,
       'video_width': 1152, 'video_height': 722, 'width': 1920, 'height': 1080, 'fps': 20, 'bitrate': '8M', 'view': 'classic',
-      'bottom_bar': null, 'collapsed_panels': <String>[], 'clock': 'h12',
+      'bottom_bar': 'off', 'clock': 'h12',
     });
     final moved = job.withChanges({'video_inputs': ['b'], 'skip_frames': 7, 'frame_count': 40, 'clip_offset': 900, 'frames_before': 100, 'first_lines': ['p']});
     expect(moved.videoInputs, ['b']);

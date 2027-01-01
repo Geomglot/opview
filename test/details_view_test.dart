@@ -1,4 +1,4 @@
-// the Details view: small camera, data cards, and the driving model in use
+// the Detailed view: small camera, data cards, and the driving model in use
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'golden/mock_ui_state.dart';
 
 void main() {
-  Future<void> show(WidgetTester tester, UIState st, {Size size = const Size(1920, 1080), OnroadLayout layout = OnroadLayout.details}) async {
+  Future<void> show(WidgetTester tester, UIState st, {Size size = const Size(1920, 1080), OnroadLayout layout = OnroadLayout.detailed}) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -38,7 +38,7 @@ void main() {
 
   testWidgets('shows every card and both graphs on a head unit', (tester) async {
     await show(tester, createMockUIState());
-    for (final card in ['STEERING', 'LONGITUDINAL', 'LEAD', 'DRIVER & ROAD']) {
+    for (final card in ['STEERING', 'SPEED LIMIT', 'LONGITUDINAL', 'LEAD', 'DRIVER & ROAD']) {
       expect(find.byKey(ValueKey('detailsCard_$card')), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('detailsTrace_LAT ACCEL · 10 s')), findsOneWidget);
@@ -78,6 +78,37 @@ void main() {
       }
     });
   }
+
+  testWidgets('the speed limit card: the limit, where it is from, and the speed Assist is holding', (tester) async {
+    final st = following()
+      ..applyOpviewParams({'IsMetric': true, 'SpeedLimitMode': 3})
+      ..applyLongitudinalPlanSP({
+        'speedLimit': {
+          'resolver': {'speedLimit': 40 / 3.6, 'speedLimitLast': 40 / 3.6, 'speedLimitFinalLast': 42 / 3.6, 'speedLimitOffset': 2 / 3.6,
+            'speedLimitValid': true, 'speedLimitLastValid': true, 'source': 'map'},
+          'assist': {'state': 'active', 'active': true, 'vTarget': 42 / 3.6},
+        },
+      });
+    final card = find.byKey(const ValueKey('detailsCard_SPEED LIMIT'));
+    Finder on(String text) => find.descendant(of: card, matching: find.text(text));
+    await show(tester, st);
+    for (final text in ['40', '42', '+2', 'map', 'holding', 'SLA']) {
+      expect(on(text), findsOneWidget, reason: text);
+    }
+    st
+      ..slaPaused = true
+      ..slaActive = false
+      ..speedLimitAheadValid = true
+      ..speedLimitAhead = 60 / 3.6
+      ..speedLimitAheadDistance = 190;
+    for (var i = 0; i < 4; i++) {
+      st.notifyNow(); // the cards redraw on every fourth update
+    }
+    await show(tester, st);
+    expect(on('60 in 190 m'), findsOneWidget);
+    expect(on('SLA OFF'), findsOneWidget);
+    expect(on('42'), findsNothing);
+  });
 
   testWidgets('a car that steers by angle gets its own figures', (tester) async {
     await show(tester, following()

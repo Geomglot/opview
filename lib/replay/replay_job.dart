@@ -29,8 +29,7 @@ class ReplayJob {
   final int fps;
   final String bitrate;
   final OnroadLayout view;
-  final BottomBar? bottomBar;
-  final List<String> collapsedPanels;
+  final BottomBar bottomBar;
   final ClockMode clock;
   final SpeedLimitDisplay speedLimit;
   final bool showRoadName;
@@ -70,8 +69,7 @@ class ReplayJob {
         fps = j['fps'] as int,
         bitrate = j['bitrate'] as String,
         view = OnroadLayout.values.byName(j['view'] as String),
-        bottomBar = j['bottom_bar'] == null ? null : BottomBar.values.byName(j['bottom_bar'] as String),
-        collapsedPanels = (j['collapsed_panels'] as List).cast<String>(),
+        bottomBar = BottomBar.values.byName(j['bottom_bar'] as String? ?? 'off'),
         clock = ClockMode.values.byName(j['clock'] as String),
         speedLimit = SpeedLimitDisplay.values.byName(j['speed_limit'] as String? ?? 'auto'),
         showRoadName = (j['road_name'] as String? ?? 'show') == 'show';
@@ -106,11 +104,10 @@ class ReplayJob {
   AppSettings settings() {
     final s = AppSettings()
       ..layout = view
+      ..bottomBar = bottomBar
       ..clockMode = clock
       ..speedLimitDisplay = speedLimit
       ..showRoadName = showRoadName;
-    if (bottomBar != null) s.bottomBars[view] = bottomBar!;
-    s.collapsedPanels.addAll(collapsedPanels);
     return s;
   }
 }

@@ -24,7 +24,7 @@ const bridgeServicesOut = [
   'carOutput',
   'selfdriveStateSP',
   'onroadEvents',
-  'driverMonitoringState',  // Enhanced layout: driver monitoring icon
+  'driverMonitoringState',  // the driver's attention
   'carControlSP',  // lane centering indicator
   'modelDataV2SP',  // Blendful's centre line
 ];

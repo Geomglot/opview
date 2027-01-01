@@ -35,11 +35,10 @@ void main() {
   });
 
   group('AppSettings', () {
-    test('defaults: a 12 hour clock, the speed limit on Auto, every panel open', () {
+    test('defaults: a 12 hour clock, the speed limit on Auto', () {
       final s = AppSettings();
       expect(s.clockMode, ClockMode.h12);
       expect(s.speedLimitDisplay, SpeedLimitDisplay.auto);
-      expect(s.collapsedPanels, isEmpty);
     });
 
     test('a clock setting saved by an older build is ignored', () async {
@@ -126,18 +125,16 @@ void main() {
       expect(st.showRoadName, isFalse);  // no name from the maps
     });
 
-    test('folded Detailed panels toggle and are remembered', () async {
-      SharedPreferences.setMockInitialValues({});
-      final a = AppSettings();
-      await a.load();
-      await a.togglePanel('lead');
-      await a.togglePanel('steering');
-      await a.togglePanel('steering');
-      expect(a.collapsedPanels, {'lead'});
-
-      final b = AppSettings();
-      await b.load();
-      expect(b.collapsedPanels, {'lead'});
+    test('views saved by older builds: Details is now Detailed, and Enhanced opens Classic', () async {
+      for (final (saved, now) in [
+        ('details', OnroadLayout.detailed), ('detailed', OnroadLayout.detailed), ('classic', OnroadLayout.classic),
+        ('enhanced', OnroadLayout.classic), ('miciExtended', OnroadLayout.classic),
+      ]) {
+        SharedPreferences.setMockInitialValues({'onroad_layout': saved});
+        final s = AppSettings();
+        await s.load();
+        expect(s.layout, now, reason: saved);
+      }
     });
   });
 
@@ -177,7 +174,7 @@ void main() {
   group('settings menu', () {
     test('short names, in the order offered', () {
       expect(SpeedLimitDisplay.values.map(speedLimitDisplayLabel).toList(), ['Auto', 'Always', 'Off']);
-      expect(OnroadLayout.values.map(onroadLayoutLabel).toList(), ['Classic', 'Enhanced', 'Detailed', 'Details']);
+      expect(OnroadLayout.values.map(onroadLayoutLabel).toList(), ['Classic', 'Detailed']);
     });
 
     Future<AppSettings> open(WidgetTester tester, {String? host, bool manual = false, VoidCallback? onChange}) async {
@@ -312,9 +309,7 @@ void main() {
 
     for (final (layout, clockKey) in [
       (OnroadLayout.classic, 'classicClock'),
-      (OnroadLayout.enhanced, 'enhancedClock'),
-      (OnroadLayout.detailed, 'detailedClock'),
-      (OnroadLayout.details, 'detailsClock'),
+      (OnroadLayout.detailed, 'detailsClock'),
     ]) {
       testWidgets('${onroadLayoutLabel(layout)}: tapping the clock switches 12 and 24 hour time', (tester) async {
         fullHd(tester);
@@ -333,7 +328,7 @@ void main() {
         await tester.tap(find.byKey(ValueKey(clockKey)));
         await tester.pump();
         expect(settings.clockMode, ClockMode.h12);
-        expect(settings.bottomBarFor(layout), defaultBottomBars[layout], reason: 'the bottom bar is left alone');
+        expect(settings.bottomBar, BottomBar.off, reason: 'the bottom bar is left alone');
       });
     }
 
@@ -383,9 +378,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.speedLimitDisplay, SpeedLimitDisplay.always);
 
-      await tester.tap(find.text('Enhanced'));
+      await tester.tap(find.text('Detailed'));
       await tester.pumpAndSettle();
-      expect(settings.layout, OnroadLayout.enhanced);
+      expect(settings.layout, OnroadLayout.detailed);
     });
 
     testWidgets('settings are reachable from the connecting screen', (tester) async {

@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/selfdrive/ui/onroad/bottom_bar.dart';
-import 'package:opview/selfdrive/ui/onroad/detailed/detailed_layout.dart';
-import 'package:opview/selfdrive/ui/onroad/enhanced/enhanced_layout.dart';
+import 'package:opview/selfdrive/ui/onroad/readouts.dart';
 import 'package:opview/selfdrive/ui/onroad/lane_centering.dart';
 import 'package:opview/selfdrive/ui/settings/settings_dialog.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
@@ -174,13 +173,6 @@ void main() {
   });
 
   group('bottom bar setting', () {
-    test('each layout keeps what it showed before by default', () {
-      final s = AppSettings();
-      expect(s.bottomBarFor(OnroadLayout.classic), BottomBar.off);
-      expect(s.bottomBarFor(OnroadLayout.enhanced), BottomBar.torque);
-      expect(s.bottomBarFor(OnroadLayout.detailed), BottomBar.torque);
-    });
-
     test('a tap cycles through every choice, Auto included, and wraps', () {
       expect(nextBottomBar(BottomBar.torque), BottomBar.laneCentering);
       expect(nextBottomBar(BottomBar.laneCentering), BottomBar.auto);
@@ -188,16 +180,14 @@ void main() {
       expect(nextBottomBar(BottomBar.off), BottomBar.torque);
     });
 
-    test('saved per layout', () async {
+    test('off to start with, and remembered', () async {
       SharedPreferences.setMockInitialValues({});
       final s = AppSettings();
-      await s.setBottomBar(OnroadLayout.classic, BottomBar.laneCentering);
-      await s.setBottomBar(OnroadLayout.detailed, BottomBar.auto);
+      expect(s.bottomBar, BottomBar.off);
+      await s.setBottomBar(BottomBar.laneCentering);
       final again = AppSettings();
       await again.load();
-      expect(again.bottomBarFor(OnroadLayout.classic), BottomBar.laneCentering);
-      expect(again.bottomBarFor(OnroadLayout.enhanced), BottomBar.torque);
-      expect(again.bottomBarFor(OnroadLayout.detailed), BottomBar.auto);
+      expect(again.bottomBar, BottomBar.laneCentering);
     });
 
     test('Auto: lane centering while it is on, the torque bar otherwise', () {
@@ -222,7 +212,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
       settings = AppSettings()..layout = layout;
-      settings.bottomBars[layout] = choice;
+      settings.bottomBar = choice;
       st = _steering();
       st.applyCarControlSP({'laneCentering': {'active': true, 'correction': 0.0005, 'offset': 0.12}});
       await tester.pumpWidget(MaterialApp(
@@ -232,35 +222,6 @@ void main() {
         ),
       ));
     }
-
-    testWidgets('Enhanced: the lane centering arc and its figures take the torque bar\'s place', (tester) async {
-      await show(tester, OnroadLayout.enhanced, BottomBar.laneCentering);
-      expect(find.byKey(const ValueKey('bottomLaneCentering')), findsOneWidget);
-      expect(find.byKey(const ValueKey('bottomTorqueBar')), findsNothing);
-      expect(find.byKey(const ValueKey('laneCenteringCaption')), findsOneWidget);
-      expect(find.text('0.20'), findsOneWidget);
-      expect(find.text('12L'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('Enhanced: each half of the figures keeps clear of the centre line', (tester) async {
-      await show(tester, OnroadLayout.enhanced, BottomBar.laneCentering);
-      const centre = 1920 / 2;
-      final gap = LaneCenteringCaption.halfGap * enhancedUnit(const Size(1920, 1080));
-      expect(tester.getRect(find.text('m/s²')).right, lessThanOrEqualTo(centre - gap + 0.5));
-      expect(tester.getRect(find.text('12L')).left, greaterThanOrEqualTo(centre + gap - 0.5));
-    });
-
-    testWidgets('Enhanced: Torque keeps the torque bar, Off shows neither', (tester) async {
-      await show(tester, OnroadLayout.enhanced, BottomBar.torque);
-      expect(find.byKey(const ValueKey('bottomTorqueBar')), findsOneWidget);
-      expect(find.byKey(const ValueKey('laneCenteringCaption')), findsNothing);
-      settings.bottomBars[OnroadLayout.enhanced] = BottomBar.off;
-      settings.notifyListeners();
-      await tester.pump();
-      expect(find.byKey(const ValueKey('bottomTorqueBar')), findsNothing);
-      expect(find.byKey(const ValueKey('bottomLaneCentering')), findsNothing);
-    });
 
     testWidgets('Classic: the full form at the bottom, moved up above an alert', (tester) async {
       await show(tester, OnroadLayout.classic, BottomBar.laneCentering);
@@ -288,43 +249,46 @@ void main() {
       expect(find.byKey(const ValueKey('laneCenteringPill')), findsNothing);
     });
 
-    testWidgets('Detailed: the arc, and lane centering rows in the STEERING panel', (tester) async {
+    testWidgets('Classic: Off shows neither', (tester) async {
+      await show(tester, OnroadLayout.classic, BottomBar.off);
+      expect(find.byKey(const ValueKey('bottomTorqueBar')), findsNothing);
+      expect(find.byKey(const ValueKey('laneCenteringPill')), findsNothing);
+    });
+
+    testWidgets('Detailed: the same bar on the small screen, and a row in the Steering card', (tester) async {
       await show(tester, OnroadLayout.detailed, BottomBar.laneCentering);
-      expect(find.byKey(const ValueKey('bottomLaneCentering')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('detailsCamera')), matching: find.byKey(const ValueKey('laneCenteringPill'))), findsOneWidget);
       expect(find.text('Centering'), findsOneWidget);
-      expect(find.text('correcting · 12L cm'), findsOneWidget);
-      expect(find.text('▶ 0.20 m/s²'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a tap at the bottom centre cycles this layout\'s bottom bar and names it', (tester) async {
-      await show(tester, OnroadLayout.enhanced, BottomBar.torque);
+    testWidgets('a tap at the bottom centre cycles the bottom bar and names it', (tester) async {
+      await show(tester, OnroadLayout.classic, BottomBar.torque);
       await tester.tapAt(const Offset(960, 1040));
       await tester.pump();
-      expect(settings.bottomBarFor(OnroadLayout.enhanced), BottomBar.laneCentering);
-      expect(settings.bottomBarFor(OnroadLayout.classic), BottomBar.off, reason: 'other layouts keep theirs');
+      expect(settings.bottomBar, BottomBar.laneCentering);
       expect(find.descendant(of: find.byKey(const ValueKey('bottomBarPill')), matching: find.text('Lane centering')),
           findsOneWidget);
 
       for (final next in [BottomBar.auto, BottomBar.off, BottomBar.torque]) {
         await tester.tapAt(const Offset(960, 1040));
         await tester.pump();
-        expect(settings.bottomBarFor(OnroadLayout.enhanced), next);
+        expect(settings.bottomBar, next);
       }
       await tester.pump(layoutPillDuration + const Duration(milliseconds: 300));
     });
 
     testWidgets('a tap away from the bottom centre changes nothing', (tester) async {
-      await show(tester, OnroadLayout.enhanced, BottomBar.torque);
+      await show(tester, OnroadLayout.classic, BottomBar.torque);
       await tester.tapAt(const Offset(960, 500));
       await tester.tapAt(const Offset(100, 1040));
       await tester.pump();
-      expect(settings.bottomBarFor(OnroadLayout.enhanced), BottomBar.torque);
+      expect(settings.bottomBar, BottomBar.torque);
       await tester.pump(layoutPillDuration + const Duration(milliseconds: 300));
     });
   });
 
-  testWidgets('the settings menu sets the bottom bar for the current layout only', (tester) async {
+  testWidgets('the settings menu sets the bottom bar', (tester) async {
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -343,11 +307,10 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('BOTTOM BAR · DETAILED'), findsOneWidget);
+    expect(find.text('BOTTOM BAR'), findsOneWidget);
     await tester.tap(find.text('Lane centering'));
     await tester.pumpAndSettle();
-    expect(settings.bottomBarFor(OnroadLayout.detailed), BottomBar.laneCentering);
-    expect(settings.bottomBarFor(OnroadLayout.enhanced), BottomBar.torque);
+    expect(settings.bottomBar, BottomBar.laneCentering);
     // everything still fits without scrolling
     expect(tester.getRect(find.byKey(const ValueKey('brightnessSlider'))).bottom, lessThan(1080));
     expect(tester.getRect(find.byKey(const ValueKey('updatesRow'))).bottom, lessThan(1080));
@@ -358,6 +321,6 @@ void main() {
     st.applyCarControlSP({'laneCentering': {'active': true}});
     st.latActive = false;
     st.applyCarControlSP({'laneCentering': {'active': true}});
-    expect(laneCenteringRows(st).map((r) => r.$2), [detailedNoValue, detailedNoValue]);
+    expect(laneCenteringRows(st).map((r) => r.$2), [noValue, noValue]);
   });
 }
