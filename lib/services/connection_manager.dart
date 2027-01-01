@@ -233,6 +233,7 @@ class ConnectionManager {
       _listenState();
       _startWatchdog();
       _setConnected(true);
+      _uiState.notifyNow(); // the video has a new renderer, also when the screen never saw the break
       _stopDiscovery(); // connected — stop any parallel mDNS
       _saveCachedHost(_host!);
       _setStatus('connected');

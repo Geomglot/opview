@@ -206,6 +206,20 @@ void main() {
       await cm.dispose();
     });
 
+    test('a session ended by the comma is rebuilt, and the screen draws again for its new video', () async {
+      final (cm, link, ui) = await connected();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      var drawn = 0;
+      ui.addListener(() {
+        if (link.connects == 2) drawn++;
+      });
+      link.data.add('{"type":"disconnect","data":"device streaming has been stopped."}');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(link.connects, 2);
+      expect(drawn, greaterThan(0));
+      await cm.dispose();
+    });
+
     test('with the video stopped as well, is rebuilt after 6 s', () async {
       final (cm, link, _) = await connected();
       link.videoPlays = false;

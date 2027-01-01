@@ -7,6 +7,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:opview/services/transport.dart' show LinkStats;
 import 'package:opview/system/webrtc/webrtcd_api.dart';
@@ -14,7 +15,13 @@ import 'package:opview/system/webrtc/webrtcd_api.dart';
 class WebRTCClient {
   RTCPeerConnection? _pc;
   RTCDataChannel? _dataChannel;
-  final RTCVideoRenderer videoRenderer = RTCVideoRenderer();
+  RTCVideoRenderer _renderer = RTCVideoRenderer();
+  bool _rendererUsed = false;
+
+  /// what puts the video on the screen. Every session gets its own: one carried over to the next
+  /// session could stay on its old picture for good, although the new video arrived and was decoded
+  RTCVideoRenderer get videoRenderer => _renderer;
+
   int _connectGen = 0; // generation counter — stale connects bail out
 
   // data channel messages as a stream
@@ -25,20 +32,21 @@ class WebRTCClient {
   final _stateController = StreamController<RTCPeerConnectionState>.broadcast();
   Stream<RTCPeerConnectionState> get stateStream => _stateController.stream;
 
-  bool _initialized = false;
+  /// safe to repeat: a renderer that is ready already does nothing
+  Future<void> init() => _renderer.initialize();
 
-  Future<void> init() async {
-    if (_initialized) return;
-    await videoRenderer.initialize();
-    _initialized = true;
+  @visibleForTesting
+  void show(MediaStream stream) {
+    _rendererUsed = true;
+    _renderer.srcObject = stream;
   }
 
   /// connect to webrtcd on the given host
   /// only one connection at a time — newer connect() cancels any in-flight one
   Future<void> connect(String host, {String camera = 'road'}) async {
     final gen = ++_connectGen;
-    await init();
     await _cleanup();
+    await init();
     if (gen != _connectGen) return; // superseded by newer connect
 
     // create peer connection — no ICE servers needed for LAN
@@ -59,9 +67,7 @@ class WebRTCClient {
 
     // video: recvonly
     _pc!.onTrack = (event) {
-      if (event.track.kind == 'video' && event.streams.isNotEmpty) {
-        videoRenderer.srcObject = event.streams[0];
-      }
+      if (gen == _connectGen && event.track.kind == 'video' && event.streams.isNotEmpty) show(event.streams[0]);
     };
 
     // connection state changes — ignore if superseded
@@ -109,7 +115,7 @@ class WebRTCClient {
     }
   }
 
-  /// close current connection without disposing renderer
+  /// close current connection; the next one can be made right away
   Future<void> close() {
     _connectGen++; // invalidate any in-flight connect
     return _cleanup();
@@ -133,15 +139,21 @@ class WebRTCClient {
     final dc = _dataChannel;
     _pc = null;
     _dataChannel = null;
-    if (_initialized) videoRenderer.srcObject = null;
+    final used = _rendererUsed ? _renderer : null;
+    if (used != null) {
+      _renderer = RTCVideoRenderer();
+      _rendererUsed = false;
+      used.srcObject = null; // before its connection closes
+    }
     dc?.close();
     await pc?.close();
+    used?.dispose().catchError((_) {}); // the next session does not wait for it
   }
 
   Future<void> dispose() async {
     _connectGen++;
     await _cleanup();
-    await videoRenderer.dispose();
+    await _renderer.dispose();
     await _dataController.close();
     await _stateController.close();
   }
