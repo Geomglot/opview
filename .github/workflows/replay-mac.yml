@@ -1,17 +1,11 @@
-name: Replay for Apple silicon Macs
+name: Replay for Macs
 
-# Builds GeoRivView Replay for Apple silicon Macs as a disk image, on GitHub's Apple silicon runner, with no need for an
-# M-series Mac of our own: ffmpeg from source, the server (PyInstaller) and the app (Flutter), put together by
-# `make dmg` in replay/. It then starts the server and ffmpeg from the built app, so a release that cannot run on
-# Apple silicon fails here. The disk image is kept as a workflow artifact; download it from the run's page.
+# Builds GeoRivView Replay for Macs as a disk image, on GitHub's runners, with no need for an M-series Mac of
+# our own: ffmpeg from source, the server (PyInstaller) and the app (Flutter), put together by `make dmg` in replay/. It
+# then starts the server and ffmpeg from the built app, so a release that cannot run on that kind of Mac fails here. The disk image is kept as a workflow artifact; download it from the run's page.
+# It runs only by hand, and for a release: GitHub has few Apple silicon Macs free, and nobody tries the builds in between.
 # replay-release.yml calls this twice, for ARM on macos-latest and for Intel on macos-15-intel, with the release's version.
 on:
-  push:
-    branches: [rivian-support]
-    paths: ['replay/**', 'macos/**', 'lib/**', 'pubspec.*', '.github/workflows/replay-mac.yml']
-  pull_request:
-    branches: [rivian-support]
-    paths: ['replay/**', 'macos/**', 'lib/**', 'pubspec.*', '.github/workflows/replay-mac.yml']
   # by hand from the Actions page, for either kind of Mac (Intel runs on macos-15-intel)
   workflow_dispatch:
     inputs:
