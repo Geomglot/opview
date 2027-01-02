@@ -441,7 +441,7 @@ def render_resolved(r: Resolved, sources: Sources, cache: Path, settings: dict, 
     fetch(needed, (log_name, video_name), f"the {detail} files from {source.name}")
     if earlier is not None:
       fetch([earlier], (log_name,), "the log before the range")
-    wide = render.wide_segments(r.timeline, r.route_dir, r.start, r.end, settings["camera"], detail)
+    wide = render.wide_segments(r.timeline, r.route_dir, r.start, r.end, settings["camera"], detail, progress)
     if wide:
       fetch(wide, ("ecamera.hevc",), "wide camera video")
   if getattr(source, "through_server", False):

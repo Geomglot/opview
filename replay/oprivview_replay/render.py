@@ -10,13 +10,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .logs import Decoded, load_decoded
+from .logs import Decoded, decoded_file, load_decoded
 from .camera import CameraPicker
 from .timeline import FPS, FramePos, RouteTimeline
 
 # messages from before the first frame, so calibration, speed limits and the rest are already right on frame one
 PREROLL_FRAMES = 5 * FPS
 CAMERA_ASPECT = 1208 / 1928
+# When a drive ends, recording can stop between the two cameras, which leaves one a frame or so short. That much is left
+# off the end of a clip; more means a damaged file.
+END_SLACK_FRAMES = FPS
 
 
 # "logs" is what comma Connect often has: the complete log, which has the path and lane lines, with the small video
@@ -241,6 +244,10 @@ def write_clip(tl: RouteTimeline, route_dir: Path, start: FramePos, end: FramePo
       available = min(len(decoded.frame_times), video_frames(video) if wide_checked else len(decoded.frame_times))
       if available != len(decoded.frame_times) and seg != segments[-1]:
         print(f"warning: segment {seg} has {available} camera frames for {len(decoded.frame_times)} logged; picture may slip after it")
+      if wide_checked and camera != "road" and seg == segments[-1] and wide.exists():
+        short = available - (wide_frames := video_frames(wide))
+        if 0 < short <= END_SLACK_FRAMES:
+          available = wide_frames
       first = start.frame if seg == start.segment else 0
       stop = min(end.frame if seg == end.segment else available - 1, available - 1)
       messages = by_frame(decoded)
@@ -261,14 +268,25 @@ def write_clip(tl: RouteTimeline, route_dir: Path, start: FramePos, end: FramePo
       inputs.append(str(video))
       wide_inputs.append(str(wide))
       if wide_checked and picker.wide and wide.exists() and video_frames(wide) != video_frames(video):
-        raise RuntimeError(f"segment {seg}: the wide camera has {video_frames(wide)} frames but the road camera has {video_frames(video)}")
+        # the cameras are read in step, so a difference shifts every segment after it; at the end, only missing frames matter
+        if seg != segments[-1] or video_frames(wide) <= stop:
+          raise RuntimeError(f"segment {seg}: the wide camera has {video_frames(wide)} frames but the road camera has {video_frames(video)}")
   return inputs, count, (wide_inputs if used_wide else None)
 
 
-def wide_segments(tl: RouteTimeline, route_dir: Path, start: FramePos, end: FramePos, camera: str, detail: str = "full") -> list[int]:
+def wide_segments(tl: RouteTimeline, route_dir: Path, start: FramePos, end: FramePos, camera: str, detail: str = "full",
+                  progress: Callable[[str], None] = lambda text: None) -> list[int]:
   """segments whose wide camera file is needed. Every segment of the range is read in step, so it is all or none."""
   if camera == "road" or VIDEOS[detail] != "fcamera.hevc":
     return []
+  # reading a minute of full detail takes some seconds the first time, so it is said rather than left looking like a
+  # fetch that is stuck
+  earlier = preroll_segment(tl, start)
+  wanted = ([earlier] if earlier is not None else []) + [s for s in tl.segments if start.segment <= s <= end.segment]
+  unread = [s for s in wanted if not decoded_file(route_dir / str(s), LOGS[detail]).exists()]
+  for n, seg in enumerate(unread, 1):
+    progress(f"reading the logs: {n} of {len(unread)}")
+    load_decoded(route_dir / str(seg), LOGS[detail])
   _, _, wide = write_clip(tl, route_dir, start, end, Path(os.devnull), camera, wide_checked=False, detail=detail)
   return [s for s in tl.segments if start.segment <= s <= end.segment] if wide else []
 

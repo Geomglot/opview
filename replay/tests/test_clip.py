@@ -1,5 +1,12 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from oprivview_replay import render
 from oprivview_replay.logs import Decoded, opview_params
 from oprivview_replay.render import by_frame
+from oprivview_replay.timeline import FramePos
 
 
 def test_path_goes_with_the_frame_it_was_worked_out_from():
@@ -23,7 +30,6 @@ def test_settings_missing_from_the_log_fall_back_to_off():
 
 def test_screen_part_names_match_the_app():
   import re
-  from pathlib import Path
   from oprivview_replay.params import SCREEN_PARTS
   source = (Path(__file__).parents[2] / "lib/selfdrive/ui/ui_state.dart").read_text()
   assert tuple(re.search(r"enum ScreenPart \{([^}]*)\}", source)[1].replace(",", " ").split()) == SCREEN_PARTS
@@ -59,3 +65,40 @@ def test_what_the_3x_is_set_to_draw_comes_from_the_log():
              "TorqueParamsOverrideFriction": b"0.1", "TorqueParamsOverrideLatAccelFactor": b"2.5"}
   out = opview_params(by_hand)
   assert (out["TorqueOverrideFriction"], out["TorqueOverrideLatAccelFactor"]) == (0.1, 2.5)
+
+
+def _clip(monkeypatch, tmp_path, road: list[int], wide: list[int], camera="wide"):
+  """a clip of a whole drive whose cameras have these frame counts, one for each segment"""
+  counts = {}
+  for seg, (r, w) in enumerate(zip(road, wide)):
+    (tmp_path / str(seg)).mkdir()
+    for name, frames in (("fcamera.hevc", r), ("ecamera.hevc", w)):
+      (tmp_path / str(seg) / name).touch()
+      counts[tmp_path / str(seg) / name] = frames
+  monkeypatch.setattr(render, "video_frames", counts.get)
+  monkeypatch.setattr(render, "local_ms", lambda tl, seg, mono: mono)
+  monkeypatch.setattr(render, "load_decoded", lambda folder, log: Decoded(
+    frame_ids=list(range(road[int(folder.name)])), frame_times=list(range(road[int(folder.name)])), messages=[], params={}))
+  tl = SimpleNamespace(segments=list(range(len(road))))
+  end = FramePos(len(road) - 1, road[-1] - 1)
+  _, count, _ = render.write_clip(tl, tmp_path, FramePos(0, 0), end, tmp_path / "clip.txt", camera)
+  assert (tmp_path / "clip.txt").read_text().count("\nF ") == count
+  return count
+
+
+def test_a_drive_whose_wide_camera_stopped_a_frame_early_still_plays(monkeypatch, tmp_path):
+  assert _clip(monkeypatch, tmp_path, [1200, 995], [1200, 994]) == 1200 + 994
+
+
+def test_an_extra_wide_frame_at_the_end_does_no_harm(monkeypatch, tmp_path):
+  assert _clip(monkeypatch, tmp_path, [1200, 995], [1200, 996]) == 1200 + 995
+
+
+def test_the_road_camera_alone_keeps_every_frame(monkeypatch, tmp_path):
+  assert _clip(monkeypatch, tmp_path, [1200, 995], [1200, 994], "road") == 1200 + 995
+
+
+@pytest.mark.parametrize("road, wide", [([1200, 995], [1199, 995]), ([1200, 995], [1200, 400])])
+def test_cameras_that_slip_or_a_cut_off_wide_file_are_refused(monkeypatch, tmp_path, road, wide):
+  with pytest.raises(RuntimeError, match="wide camera"):
+    _clip(monkeypatch, tmp_path, road, wide)

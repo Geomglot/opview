@@ -161,10 +161,15 @@ def decode_rlog(rlog: Path) -> Decoded:
   return out
 
 
-def load_decoded(segment_dir: Path, log_name: str = "rlog.zst") -> Decoded:
-  """decode a segment's log, or read the saved result. qlog results are kept apart from rlog results."""
+def decoded_file(segment_dir: Path, log_name: str = "rlog.zst") -> Path:
+  """where a decoded log is saved. qlog results are kept apart from rlog results."""
   stem = "decoded" if log_name == "rlog.zst" else "decoded-" + log_name.split(".")[0]
-  cached = segment_dir / f"{stem}-v{DECODED_VERSION}.json"
+  return segment_dir / f"{stem}-v{DECODED_VERSION}.json"
+
+
+def load_decoded(segment_dir: Path, log_name: str = "rlog.zst") -> Decoded:
+  """decode a segment's log, or read the saved result"""
+  cached = decoded_file(segment_dir, log_name)
   if cached.exists():
     return Decoded(**json.loads(cached.read_text()))
   decoded = decode_rlog(segment_dir / log_name)
