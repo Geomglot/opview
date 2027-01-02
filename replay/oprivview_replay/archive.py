@@ -116,11 +116,34 @@ def _server_answers(address: str) -> bool:
   may name a server as it found it ("nas._smb._tcp.local"); that is its ".local" name on the network."""
   parts = urlsplit(address)
   host = re.sub(r"\._(smb|afpovertcp)\._tcp\.local\.?$", ".local", unquote(parts.hostname or ""))
+  port = parts.port or (548 if parts.scheme == "afp" else 445)
   try:
-    with socket.create_connection((host, parts.port or (548 if parts.scheme == "afp" else 445)), timeout=2):
-      return True
+    socket.create_connection((host, port), timeout=2).close()
+    return True
+  except socket.gaierror:
+    found = None if "." in host else _windows_name(host)
   except (OSError, UnicodeError):
     return False
+  if found is None:
+    return False
+  try:
+    socket.create_connection((found, port), timeout=2).close()
+    return True
+  except OSError:
+    return False
+
+
+def _windows_name(host: str) -> str | None:
+  """the address of a NAS known only by its old-style Windows (NetBIOS) name, such as "ls210d9b6". Finder and the Linux
+  file managers find those, but the usual lookup of names does not."""
+  command = ["/usr/bin/smbutil", "lookup", host] if sys.platform == "darwin" else ["nmblookup", host]
+  try:
+    said = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5).stdout
+  except (OSError, subprocess.TimeoutExpired):
+    return None
+  answer = (re.search(r"^IP address of .*: ([\d.]+)$", said, re.M) if sys.platform == "darwin"
+            else re.search(r"^([\d.]+) \S+<00>", said, re.M))
+  return answer[1] if answer else None
 
 
 def connect(address: str) -> bool:

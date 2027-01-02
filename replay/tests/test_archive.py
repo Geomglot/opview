@@ -243,3 +243,25 @@ def test_settings_add_list_and_remove_a_folder(nas, tmp_path):
   assert TestClient(again).get("/settings").json()["archives"] == [str(n) for n in nas], "kept for the next start"
   c.post("/settings/archives/remove", json={"path": str(nas[1])})
   assert c.get("/settings").json()["archives"] == [str(nas[0])] and nas[1].exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows finds these names by itself")
+@pytest.mark.parametrize("system, said, found", [
+  ("darwin", "Got response from 192.0.2.7\nIP address of oldnas: 192.0.2.7\n", True),
+  ("linux", "192.0.2.7 oldnas<00>\n", True),
+  ("darwin", "", False), ("linux", "name_query failed to find name oldnas\n", False)])
+def test_a_nas_known_only_by_its_windows_name_is_found(monkeypatch, system, said, found):
+  tried = []
+
+  def dial(where, timeout):
+    tried.append(where)
+    if where[0] == "oldnas":
+      raise archive.socket.gaierror(8, "not known")
+    return SimpleNamespace(close=lambda: None)
+  monkeypatch.setattr(archive.sys, "platform", system)
+  monkeypatch.setattr(archive.socket, "create_connection", dial)
+  monkeypatch.setattr(archive.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=said))
+  answers = archive._server_answers("smb://me@oldnas/share")
+  monkeypatch.undo()
+  assert answers is found
+  assert tried == [("oldnas", 445)] + ([("192.0.2.7", 445)] if found else [])
