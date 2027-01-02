@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from . import ssh_source
-from .sources import ConnectSource, SourceError
+from .sources import ConnectSource, DeviceSource, SourceError
 
 SSH_DIR = Path.home() / ".ssh"
 KEY_NAMES = ("id_ed25519", "id_ecdsa", "id_rsa")
@@ -30,10 +30,8 @@ def check_host(host: str) -> dict:
   """is this a comma we can log in to? {ok, dongle, error}"""
   try:
     text = ssh_source.run(host, "cat /data/params/d/DongleId").strip()
-  except subprocess.TimeoutExpired:
-    return {"ok": False, "dongle": None, "error": f"{host} did not answer"}
-  except subprocess.CalledProcessError as e:
-    return {"ok": False, "dongle": None, "error": (e.stderr or str(e)).strip()[-300:]}
+  except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+    return {"ok": False, "dongle": None, "error": DeviceSource(host).why(e)}
   if not _DONGLE_ID.match(text):
     return {"ok": False, "dongle": None, "error": f"{host} answered, but it does not look like a comma"}
   return {"ok": True, "dongle": text, "error": None}

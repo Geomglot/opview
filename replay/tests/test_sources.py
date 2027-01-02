@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from oprivview_replay import jobs, sources
+from oprivview_replay import admin, jobs, sources
 from oprivview_replay.sources import SourceError
 
 
@@ -79,6 +79,7 @@ def test_no_saved_km_setting_means_miles_as_on_the_comma(monkeypatch):
   (subprocess.CalledProcessError(255, ["ssh", "secret-command"], stderr="comma@x: Permission denied (publickey)."), "SSH key"),
   (subprocess.CalledProcessError(255, ["ssh", "secret-command"], stderr="Host key verification failed."), "host key"),
   (subprocess.CalledProcessError(2, ["ssh", "secret-command"], stderr="ls: no such folder\n"), "ls: no such folder"),
+  (subprocess.CalledProcessError(255, ["ssh", "secret-command"], stderr="ssh: Could not resolve hostname x: nodename"), "under that name"),
   (subprocess.CalledProcessError(30, ["rsync", "secret-command"]), "on this network"),
   (subprocess.CalledProcessError(23, ["rsync", "secret-command"]), "code 23")])
 def test_a_comma_that_cannot_be_reached_is_said_in_plain_words(monkeypatch, tmp_path, error, said):
@@ -86,7 +87,10 @@ def test_a_comma_that_cannot_be_reached_is_said_in_plain_words(monkeypatch, tmp_
     raise error
   monkeypatch.setattr(sources.ssh_source, "list_routes_with_times", fail)
   monkeypatch.setattr(sources.ssh_source, "fetch", fail)
+  monkeypatch.setattr(sources.ssh_source, "run", fail)
   device = sources.DeviceSource("192.0.2.1")
+  checked = admin.check_host("comma@192.0.2.1")  # the Test and use button
+  assert not checked["ok"] and checked["error"].startswith("The comma (192.0.2.1) ") and said in checked["error"]
   asked = [device.listing]
   if not isinstance(error, subprocess.TimeoutExpired):  # a copy has no such limit
     asked.append(lambda: device.fetch("r", [0], ("qlog.zst",), tmp_path))
