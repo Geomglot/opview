@@ -25,34 +25,34 @@ and Rivian additions. No 3D library is needed; all projection is 3x3 matrix math
 
 ## Features
 
-- **Three layouts**, switched by swiping sideways:
-  - **Classic:** close to the comma's own screen, with sunnypilot's speed limit sign, road name,
-    steering wheel, turn signal arrows and MADS border colors.
-  - **Enhanced:** modeled on the comma four's screen: full-screen camera, lead car box and readout,
-    blind spot glow, driver monitoring icon and model confidence ball.
-  - **Detailed:** Enhanced plus foldable side panels of live data (steering, driver, longitudinal,
-    lead and second lead) and the comma's health.
-- **Bottom bar, per layout:** the torque bar, the lane centering indicator, Auto, or nothing. Tap the
+- **Two views**, switched by a button or by swiping sideways:
+  - **Classic:** the comma 3X's own screen, each part as it is set on the comma.
+  - **Detailed:** that screen in small, with the driving data in cards around it (steering, speed limit,
+    longitudinal, lead, driver and road), the driving model in use, and the comma's health. The cards and their look are
+    from [RiView](https://github.com/gerrylum/RiView) by Gerrylum and contributors.
+- **Choose what shows:** tap the parts of a picture of the comma's screen to show or hide them here,
+  whatever the comma's own setting.
+- **Bottom bar:** the torque bar, the lane centering indicator, Auto, or nothing. In Classic, tap the
   bottom center of the screen to step through them.
-- **Clock** in every layout; tap it to switch between 12 and 24 hour time.
+- **Clock** in both views; tap it to switch between 12 and 24 hour time.
 - **Lane centering indicator** for AdventurePilot and Geomglot's sunnypilot build: how hard and which way it is pushing,
   the distance off center (metric or imperial, following the comma), and One-Line Mode.
-- **Settings** (press and hold): layout, bottom bar, speed limit, brightness, comma address, road
-  name, picture-in-picture, updates.
+- **Settings** (press and hold): view, bottom bar, speed limit, screen parts, brightness, comma address,
+  picture-in-picture, updates.
 - **Picture-in-picture:** a small floating view when you leave the app, where Android supports it.
 - **In-app updates** from this repository's releases; every release is signed with one key, so
   updates install over the top.
 - **Self-repairing connection:** automatic discovery (mDNS, and a scan of the phone's own network for
   when mDNS is slow or blocked), a remembered address, and a watchdog that
-  rebuilds a stalled stream.
+  rebuilds a stalled stream. The picture gets lighter on a weak link so the data keeps up, and a
+  connection log can be shared from Settings.
 
 ## Requirements
 
 - **Android 7.0 or later.**
 - **A comma device whose `webrtcd` service runs while driving** and is reachable on port 5001, on the
   same network as the Android device.
-  - **[AdventurePilot](https://github.com/AdventurePilotDev/AdventurePilot)** (branches `dev` and
-    `dev-a`) and **Geomglot's sunnypilot build** (Geomglot/openpilot, branch `dys-a`) do this, and add
+  - **[AdventurePilot](https://github.com/AdventurePilotDev/AdventurePilot)** (branch `dev`) and **Geomglot's sunnypilot build** (Geomglot/openpilot, branch `dys-a`) do this, and add
     the slimmed data stream the app is tuned for, the lane centering data and the device settings
     the app follows. Recommended. Turn on **opview Screen Streaming** under Developer (Show Advanced
     Controls must be on) or **opview streaming** on a comma four; see the
@@ -116,17 +116,16 @@ The [user guide](docs/USER_GUIDE.md) covers phones, tablets and the EV Play.
 │   │   ├── ui_state.dart                  # UIState ChangeNotifier, data-driven refresh
 │   │   ├── settings/
 │   │   │   └── settings_dialog.dart       # Settings menu
+│   │   ├── details/details_view.dart      # Detailed view: the small camera and the cards
 │   │   └── onroad/
-│   │       ├── augmented_road_view.dart   # Main screen: layers, border, gestures, Classic layout
-│   │       ├── enhanced/enhanced_layout.dart  # Enhanced layout
-│   │       ├── detailed/detailed_layout.dart  # Detailed layout and its panels
+│   │       ├── augmented_road_view.dart   # Main screen: layers, border, gestures, Classic view
 │   │       ├── pip_layout.dart            # Picture-in-picture view
 │   │       ├── bottom_bar.dart            # Torque bar / lane centering choice, tap to cycle
 │   │       ├── lane_centering.dart        # Lane centering indicator: logic and drawing
 │   │       ├── model_renderer.dart        # Path, lanes, road edges, lead indicators
 │   │       ├── hud_renderer.dart          # Speed display, MAX cruise box, header gradient
 │   │       ├── alert_renderer.dart        # Severity-colored alert banners
-│   │       ├── top_row.dart               # Shared speed row (Enhanced, Detailed)
+│   │       ├── readouts.dart              # Readouts shared by the views
 │   │       ├── speed_limit_renderer.dart  # Speed limit sign
 │   │       ├── road_name_renderer.dart    # Road name pill
 │   │       ├── turn_signal_renderer.dart  # Turn signal arrows
@@ -221,7 +220,7 @@ and for reaching the comma away from home, your own comma prime subscription.
   (MIT, see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)).
 - **[eFiniLan](https://github.com/eFiniLan/opview)**: the original opview app, its rendering and
   connection design.
-- **[Gerrylum](https://github.com/gerrylum/opview)**: the Enhanced and Detailed layouts, the settings
+- **[Gerrylum](https://github.com/gerrylum/opview)**: the settings
   menu and clock, swiping between layouts, brightness control, picture-in-picture, in-app updates,
   signed and numbered release builds, the data watchdog, smoother streaming on slow head units, and the
   OPRivView name and the icon's design.

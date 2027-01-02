@@ -153,14 +153,13 @@ cannot tell about: with a town set, for example, a drive with no known town is n
 
 | Option | Choices |
 | --- | --- |
-| View | Classic, Enhanced or Detailed, the same layouts as in the GeoRivView app |
-| Bottom bar | App default, Torque bar, Lane keeping, Automatic or Off |
+| View | Classic, the comma 3X's own screen, or Detailed, which has that in small with the driving data in cards around it. The same as in the GeoRivView app |
+| Parts | **Choose parts** opens a picture of the comma's screen: tap a part to show or hide it. Parts you leave alone are as they were on the comma. Alerts always show |
+| Bottom bar | Torque, Lane centering, Automatic or Off |
 | Detail | How much of the drive to use, explained below |
-| Camera | Automatic, road or wide. Automatic follows the app, which uses the wide camera at low speed in experimental mode |
-| Collapsed panels | Detailed view only: which panels to fold shut |
+| Camera | Automatic, road or wide. Automatic follows the app, which uses the wide camera at low speed as the comma does |
 | Clock | 12 or 24 hour |
 | Speed limit | Automatic, Always or Off |
-| Road name | Show or Hide |
 
 **Advanced** holds the size of the MP4, the size of the camera picture and the bitrate. The defaults are 1920 by 1080 at 8M.
 

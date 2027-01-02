@@ -16,7 +16,7 @@ This guide covers version 0.1.2-rivian.7.
 
 - **A comma device** (comma 3X or comma four) running a build that streams to GeoRivView, with
   streaming turned on. [AdventurePilot](https://github.com/AdventurePilotDev/AdventurePilot)
-  (branches `dev` and `dev-a`) does; see
+  (branch `dev`) does; see
   [Turning on streaming on the comma](#turning-on-streaming-on-the-comma). Other openpilot and
   sunnypilot builds work if their streaming service runs while driving; see the README. Some
   readouts, such as lane centering, need AdventurePilot.
@@ -113,10 +113,10 @@ own, and it reconnects after the network drops or you switch apps.
 | To do this | Do this |
 |---|---|
 | Open settings | Press and hold anywhere on the driving screen |
-| Change layout | Swipe sideways (left for the next layout, right for the previous) |
-| Change the bottom bar | Tap the bottom center of the screen |
+| Switch between Classic and Detailed | Tap the button that names the other view, or swipe sideways |
+| Change the bottom bar | In Classic, tap the bottom center of the screen |
+| Choose what the screen shows | Settings, **Choose parts** |
 | Switch the clock between 12 and 24 hour time | Tap the clock |
-| Fold or unfold a panel (Detailed) | Tap the panel |
 
 A swipe that starts right at the edge of the screen is left to Android (for its Back gesture). Start
 a little way in.
@@ -124,47 +124,48 @@ a little way in.
 After a swipe or a tap on the bottom bar, the new choice's name shows briefly in the middle of the
 screen.
 
-## The three layouts
+## The two views
 
-All three show the road camera, the path and lane lines, alerts, and a colored border for the
-driving state. They differ in how much they add.
+Both show the road camera, the path and lane lines, alerts, and a colored border for the driving state.
 
 ### Classic
-Close to the comma's own screen: set speed and current speed at the top, alerts at the bottom, the
-speed limit sign, road name, steering wheel icon, turn signal arrows, a clock, and MADS border colors.
+The comma 3X's own screen: set speed and current speed, the speed limit sign and the Speed Limit Assist badge, road
+name, steering wheel, turn signals, curve slowing badges, the driver's face, the lead car's figures, the developer
+figures, the acceleration bar, alerts, and a clock. Each part follows the setting on the comma, unless you choose
+otherwise here.
 
-### Enhanced
-Modeled on the comma four's screen, made for a wide display: the picture fills the screen, with
-set speed, speed and speed limit along the top, the lead car boxed with its distance, a glow at the
-side when the car reports something in your blind spot, the driver monitoring icon, and a model
-confidence ball.
+Some of these need a comma version that sends them. On an older one they stay hidden.
 
 ### Detailed
-Enhanced plus side panels of live data:
-- **Steering:** mode, target and actual angle, rate, torque command, driver torque, lateral
-  acceleration with a 10 second chart, and the lane centering readout when it is on.
-- **Driver:** face, attention and monitoring policy.
-- **Longitudinal:** who controls the speed (the badge: **Model**, or **Legacy (Chill)**), cruise control
-  state, driving personality, commanded and actual acceleration, the Acceleration Control lift,
-  throttle / brake, with a 10 second chart. On branches with the **Use Legacy (Chill) Speed Control**
-  setting the badge follows it; on older branches Experimental mode shows as Model. **Accel lift** is
-  how much Acceleration Control is raising the driving model's request toward the set speed; it shows
-  "model off" while Legacy (Chill) is on, when it has nothing to do.
-- **Lead:** distance, gap, closing speed, lead speed, time to impact, and a second lead car (teal).
-- A clock and the comma's health at the top right: CPU, memory, disk, power and calibration.
-- A strip along the bottom with the car's and the driving model's state.
+The comma's screen in small, with the driving data in cards around it:
+- **Steering:** target and actual angle with a graph, rate, torque command, driver torque, lateral acceleration, friction
+  and acceleration factor, and the lane centering readout when it is on.
+- **Speed limit:** the limit, the speed Speed Limit Assist is holding and what it is doing, where the limit comes from, the
+  offset, and the next limit when one is coming up.
+- **Longitudinal:** who controls the speed (**Model** or **Legacy (Chill)**), commanded and actual acceleration with a
+  graph, throttle and brake, and driving personality.
+- **Lead:** distance, gap, closing speed, lead speed, time to impact, and a second lead car.
+- **Driver & road:** face, attention and monitoring, the two lane lines, how confident the driving model is, and road curvature.
+- **Along the bottom:** the driving model in use (marked **BIG** when the big model is driving), the road name, the
+  comma's health and the clock.
 
-Tap any panel to fold it down to its title; tap again to open it. The app remembers which are folded.
+Messages along the bottom show on the small camera picture, so they do not hide the cards. Warnings that fill the
+screen, which includes every red one, still cover all of it.
+
+### Choosing what shows
+In **Settings**, press **Choose parts**. It opens a picture of the comma's screen: tap a part to show or hide it in this
+app, whatever the comma's own setting. A dot marks what differs from the comma, and **Reset to the comma** puts all of
+it back. Nothing changes on the comma itself. Alerts always show.
 
 ### Light blue set speed
 On comma branches with the **Use Legacy (Chill) Speed Control** setting, the set speed number turns light
-blue in every layout while that setting is on, as it does on the comma: cruise then holds the set speed and
+blue in both views while that setting is on, as it does on the comma: cruise then holds the set speed and
 slows only for a lead car, not for what the driving model sees. A switch made while driving (a tap on
 the MAX box) shows within about half a second, live and in a replay.
 
 ## The bottom bar
 
-The space at the bottom center can show one of four things, chosen separately for each layout:
+The space at the bottom center can show one of four things, the same in both views:
 
 | Choice | Shows |
 |---|---|
@@ -173,8 +174,9 @@ The space at the bottom center can show one of four things, chosen separately fo
 | **Auto** | Lane centering while it is turned on in the comma's settings, otherwise Torque |
 | **Off** | Nothing |
 
-Change it in **Settings** under **Bottom bar**, or tap the bottom center of the screen to step through
-the choices. Classic starts with Off, Enhanced and Detailed with Torque.
+Change it in **Settings** under **Bottom bar**, or in Classic tap the bottom center of the screen to step
+through the choices. It starts at Off. This is the app's own choice: the comma 3X has its own, and a tap on
+one does not change the other.
 
 ### Lane centering
 Lane centering is a feature of AdventurePilot that nudges the car back toward the middle of the
@@ -201,8 +203,7 @@ shows while openpilot is steering.
 Where it appears:
 - **Classic:** a panel at the bottom of the screen, with the figures over a straight bar. While an
   alert shows, it moves up above the alert.
-- **Enhanced:** an arc in place of the torque bar, with the figures just above it.
-- **Detailed:** the same arc, plus **Centering** and **Push** rows in the Steering panel.
+- **Detailed:** the same on the small camera picture, plus a **Centering** line in the Steering card.
 
 ## Settings
 
@@ -210,17 +211,22 @@ Press and hold anywhere on the driving screen.
 
 | Setting | What it does |
 |---|---|
-| **Layout** | Classic, Enhanced or Detailed. Same as swiping |
-| **Bottom bar** | For the current layout: Torque, Lane centering, Auto or Off |
-| **Speed limit** | Auto (shown once the comma knows the limit), Always, or Off. All layouts |
+| **View** | Classic or Detailed. Same as the button and swiping |
+| **Bottom bar** | Torque, Lane centering, Auto or Off, for both views |
+| **Speed limit** | Auto (shown once the comma knows the limit), Always, or Off. Both views |
 | **Brightness** | Auto follows the device's own setting; a level set here applies while GeoRivView is open |
 | **Comma device** | The comma's address, found automatically or entered by hand with **Change** |
-| **Road name** | Show or hide the road name, whatever the comma's own setting |
-| **Clock** | 12 hr or 24 hr time for the clock shown in every layout. Tapping the clock does the same |
+| **Screen parts** | **Choose parts** opens a picture of the comma's screen to choose from. See [Choosing what shows](#choosing-what-shows) |
+| **Clock** | 12 hr or 24 hr time for the clock shown in both views. Tapping the clock does the same |
 | **Picture-in-picture** | On: when you leave GeoRivView, a small floating view stays on screen (where the device supports it) |
 | **GeoRivView updates** | Checks for, downloads and installs new releases |
 
-The installed version is shown at the bottom of the settings.
+The installed version is shown at the bottom of the settings, next to **Share connection log**.
+
+### Connection log
+If the picture or the data stalls, **Share connection log** saves a log to Downloads and opens Android's share menu,
+so you can send it with a report. It has the Wi-Fi signal, how much video and data arrived, and how busy the app
+was. It holds no positions and no network names.
 
 ## Picture-in-picture
 With **Picture-in-picture** on, going to the Home screen or opening another app shrinks GeoRivView to
@@ -235,20 +241,24 @@ supports this; where it doesn't, the switch has no effect.
 | Connected but no picture | The picture only appears while the comma is driving (car on). Wait a few seconds after starting the car |
 | Picture freezes | It should recover on its own within a few seconds; if not, leave the app and come back |
 | No lane centering readout | Turn lane centering on in the comma's settings; it shows only while openpilot is steering. The comma needs AdventurePilot |
-| No opview switch on the comma | Turn on **Show Advanced Controls** first, then reboot if it is still missing. On AdventurePilot it needs `dev` or `dev-a` |
+| No opview switch on the comma | Turn on **Show Advanced Controls** first, then reboot if it is still missing. On AdventurePilot it needs `dev` |
 | Update won't install | Uninstall only if the old app came from somewhere other than Geomglot's releases (a different signing key) |
-| Swipe doesn't change the layout | Start the swipe a little way in from the edge |
+| Swipe doesn't change the view | Start the swipe a little way in from the edge, or use the button |
+| The picture is less sharp at first | Normal. The app starts with a light picture and asks for a better one while the data arrives on time. On a good link that takes about 20 seconds |
+| Something the comma shows is missing | The comma may run an older version that does not send it. In **Choose parts**, check that it is not turned off |
 
 ## Credits
 
 GeoRivView builds on:
 - [comma.ai openpilot](https://github.com/commaai/openpilot), whose driving screen it reproduces.
 - [eFiniLan/opview](https://github.com/eFiniLan/opview), the original Flutter app.
-- [Gerrylum/opview](https://github.com/gerrylum/opview): the Enhanced and Detailed layouts, the settings
-  menu, swiping between layouts, brightness control, picture-in-picture, in-app updates, signed
+- [Gerrylum/opview](https://github.com/gerrylum/opview): the settings
+  menu, swiping between views, brightness control, picture-in-picture, in-app updates, signed
   release builds, and the OPRivView name and the icon's design.
+- [RiView](https://github.com/gerrylum/RiView) by Gerrylum and contributors: the cards in Detailed and the picture for
+  choosing screen parts.
 - Geomglot: sunnypilot support, MADS colors, lane centering and the bottom bar, the Rivian
   releases, and the GeoRivView name.
 - [AdventurePilot](https://github.com/AdventurePilotDev/AdventurePilot), which carries the comma side
-  of the stream on `dev` and `dev-a`. Its guide to setting this up is
+  of the stream on `dev`. Its guide to setting this up is
   [OPRivView](https://github.com/AdventurePilotDev/AdventurePilot/blob/instructions/oprivview.md).
