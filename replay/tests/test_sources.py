@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -70,3 +71,26 @@ def test_no_saved_km_setting_means_miles_as_on_the_comma(monkeypatch):
   for saved, metric in (("1\n", True), ("0", False), ("", False)):
     monkeypatch.setattr(ssh_source, "run", lambda host, command: saved)
     assert ssh_source.is_metric("comma") is metric
+
+
+@pytest.mark.parametrize("error, said", [
+  (subprocess.CalledProcessError(255, ["ssh", "secret-command"], stderr="ssh: connect to host x port 22: timed out"), "on this network"),
+  (subprocess.TimeoutExpired(["ssh", "secret-command"], 20, stderr=b"slow"), "on this network"),
+  (subprocess.CalledProcessError(255, ["ssh", "secret-command"], stderr="comma@x: Permission denied (publickey)."), "SSH key"),
+  (subprocess.CalledProcessError(255, ["ssh", "secret-command"], stderr="Host key verification failed."), "host key"),
+  (subprocess.CalledProcessError(2, ["ssh", "secret-command"], stderr="ls: no such folder\n"), "ls: no such folder"),
+  (subprocess.CalledProcessError(30, ["rsync", "secret-command"]), "on this network"),
+  (subprocess.CalledProcessError(23, ["rsync", "secret-command"]), "code 23")])
+def test_a_comma_that_cannot_be_reached_is_said_in_plain_words(monkeypatch, tmp_path, error, said):
+  def fail(*args, **kw):
+    raise error
+  monkeypatch.setattr(sources.ssh_source, "list_routes_with_times", fail)
+  monkeypatch.setattr(sources.ssh_source, "fetch", fail)
+  device = sources.DeviceSource("192.0.2.1")
+  asked = [device.listing]
+  if not isinstance(error, subprocess.TimeoutExpired):  # a copy has no such limit
+    asked.append(lambda: device.fetch("r", [0], ("qlog.zst",), tmp_path))
+  for ask in asked:
+    with pytest.raises(SourceError) as told:
+      ask()
+    assert said in str(told.value) and "secret-command" not in str(told.value) and "exit status" not in str(told.value)

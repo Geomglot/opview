@@ -61,6 +61,24 @@ class DeviceSource:
     self.through_server = isinstance(host, ssh_source.ThroughServer)
     self.name = "the comma through comma's server" if self.through_server else "device"
 
+  def _why(self, e: Exception) -> str:
+    """what went wrong, for the user: the error itself holds the whole ssh command. ssh says 255 when it is the
+    connection that failed, rsync 30 or 35 when it waited too long, and anything else comes from the command it ran."""
+    comma = "The comma, through comma's server," if self.through_server else f"The comma ({self.host})"
+    if isinstance(e, OSError):  # ssh itself would not start
+      return f"The comma cannot be reached: {e}"
+    said = getattr(e, "stderr", None) or ""
+    if isinstance(said, bytes):  # as it is when ssh ran out of time
+      said = said.decode(errors="replace")
+    if "Permission denied" in said:
+      return f"{comma} did not accept this computer's SSH key. Check the key in App settings."
+    if "Host key verification failed" in said:
+      return f"{comma} did not match the SSH host key this computer has for it, so it was not connected to."
+    if isinstance(e, subprocess.TimeoutExpired) or e.returncode in (255, 30, 35):
+      return f"{comma} did not answer. Check that it is on and {'online' if self.through_server else 'on this network'}."
+    last = said.strip().splitlines()[-1:]
+    return f"{comma} answered with an error: {last[0] if last else f'code {e.returncode}'}"
+
   def routes(self) -> dict[str, list[int]]:
     return {route: info["segments"] for route, info in self.listing().items()}
 
@@ -69,7 +87,7 @@ class DeviceSource:
     try:
       return ssh_source.list_routes_with_times(self.host)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-      raise SourceError(f"cannot reach {self.host}: {e}")
+      raise SourceError(self._why(e))
 
   def is_metric(self) -> bool | None:
     """None when the comma cannot be reached"""
@@ -87,7 +105,7 @@ class DeviceSource:
     try:
       sizes = ssh_source.remote_sizes(self.host, [f"{route}--{s}/{n}" for s in segments for n in names])
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-      raise SourceError(f"cannot reach the comma through comma's server: {e}")
+      raise SourceError(self._why(e))
     return [n for n in names if any(f"{route}--{s}/{n}" not in sizes for s in segments)]
 
   def sizes(self, route: str, segments: list[int], names: tuple[str, ...]) -> dict[tuple[int, str], int]:
@@ -106,7 +124,7 @@ class DeviceSource:
       try:
         ssh_source.fetch(self.host, route, segments, names, cache)
       except subprocess.CalledProcessError as e:
-        raise SourceError(f"could not copy {', '.join(names)} from {self.host}: {e}")
+        raise SourceError(f"Could not copy {', '.join(names)} from the comma. {self._why(e)}")
       return
     sizes = self.sizes(route, segments, names)
     tick = self._counter(route, cache, progress, sizes) if progress is not None else None
@@ -121,8 +139,7 @@ class DeviceSource:
           if f.exists() and f.stat().st_size != sizes.get((s, n)):
             incomplete_marker(f).touch()
       if isinstance(e, subprocess.CalledProcessError):
-        where = "the comma through comma's server" if self.through_server else self.host
-        raise SourceError(f"could not copy {', '.join(names)} from {where}: {e}")
+        raise SourceError(f"Could not copy {', '.join(names)} from the comma. {self._why(e)}")
       raise
     for s in segments:
       for n in names:
