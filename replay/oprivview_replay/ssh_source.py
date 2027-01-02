@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -197,6 +198,22 @@ def remote_sizes(host: Host, paths: list[str]) -> dict[str, int]:
     if size.isdigit():
       sizes[name] = int(size)
   return sizes
+
+
+def sample(host: Host, path: str, size: int, got: Callable[[int], None], stop: threading.Event) -> None:
+  """read the first [size] bytes of a file (relative to REMOTE_ROOT) and throw them away, telling [got] as they come"""
+  proc = subprocess.Popen(["ssh", *_options(host), _name(host), f"head -c {size} {REMOTE_ROOT}/{path}"],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+  def end() -> None:  # a read waiting for a comma that has gone quiet only ends with ssh itself
+    stop.wait()
+    proc.kill()
+
+  threading.Thread(target=end, daemon=True).start()
+  with proc.stdout:
+    while chunk := os.read(proc.stdout.fileno(), 1 << 18):
+      got(len(chunk))
+  proc.wait()
 
 
 def _fetch_with_scp(host: Host, route: str, segments: list[int], files: tuple[str, ...], cache: Path,

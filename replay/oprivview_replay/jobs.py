@@ -7,6 +7,7 @@ from typing import Callable
 
 from . import render, ssh_source
 from .archive import ArchiveSource
+from .fastest import Fastest
 from .logs import SegmentIndex, index_segment
 from .meter import Meter, megabytes
 from .sources import FULL_FILES as FULL, LOGS_FILES as LOGS, QUICK_FILES as QUICK, ConnectSource, DeviceSource, SourceError, incomplete_marker
@@ -33,6 +34,7 @@ class Sources:
   # as the user set them in App settings; 0 for never
   ask_segments: Callable[[], tuple[int, int]] = lambda: (ASK_SEGMENTS_HOME, ASK_SEGMENTS_AWAY)
   on_device: dict[str, list[int]] = field(default_factory=dict)  # what the comma on this network had at the last listing
+  fastest: Fastest = field(default_factory=Fastest)
 
   def listed(self) -> dict[str, tuple[object, list[int]]]:
     """route -> (source, segments). For a route several have, the comma wins, since it has the full files, then the
@@ -64,6 +66,30 @@ class Sources:
       if route not in out:
         out[route] = (source, source.route_info(route)["segments"])
     return out
+
+
+def _quicker(sources: Sources, source, cache: Path, route: str, files: list[tuple[int, str]],
+             progress: Callable[[str], None]) -> tuple[object, object | None, str]:
+  """(where to copy [files] from, where else they are should that fail, and words to say why it was chosen). [source]
+  stays unless it is the comma on this network or the archive and both have the files: then it is the quicker of them,
+  and the archive for so little that comparing would take longer."""
+  archive = getattr(sources, "archive", None)
+  if archive is None or not archive.available():
+    return source, None, ""
+  device = sources.device
+  if ((source is not device and source is not archive)
+      or not {s for s, _ in files} <= set(sources.on_device.get(route, []))):
+    return source, None, ""
+  try:
+    sizes = archive.sizes(route, sorted({s for s, _ in files}), tuple(sorted({n for _, n in files})))
+  except SourceError:
+    sizes = {}
+  if any(f not in sizes for f in files):
+    return device, None, ""
+  to_fetch = {f: sizes[f] for f in files if not _here(cache, route, *f)}
+  best, known = sources.fastest.pick(device, archive, route, to_fetch, progress)
+  other = archive if best is device else device
+  return best, other, f", faster than {_where(other)} right now" if known and to_fetch else ""
 
 
 @dataclass
@@ -125,14 +151,21 @@ def resolve(sources: Sources, cache: Path, route: str, start_segment: int | None
     todo = [s for s in wanted if s not in indexed]
     if todo:
       try:
+        origin, other, why = _quicker(sources, source, cache, route, [(s, "qlog.zst") for s in todo], progress)
         if ask is not None:
-          many = _many_to_fetch(sources, source, cache, route, [(s, "qlog.zst") for s in todo])
+          many = _many_to_fetch(sources, origin, cache, route, [(s, "qlog.zst") for s in todo])
           which = "every segment of the drive" if len(wanted) == len(segments) else "each segment in it"
           if many is not None and not ask(
               f"To check the range, the app reads the small log of {which}, and {many[0]} of them are not on this "
-              f"computer yet{many[1]} from {_where(source)}. That can take a while.\n\n{_CAN_CANCEL}", "many"):
+              f"computer yet{many[1]} from {_where(origin)}. That can take a while.\n\n{_CAN_CANCEL}", "many"):
             raise SourceError("Not fetched.")
-        _fetch(source, route, todo, ("qlog.zst",), cache, f"the drive's logs from {source.name}", progress, fetching)
+        try:
+          _fetch(origin, route, todo, ("qlog.zst",), cache, f"the drive's logs from {origin.name}{why}", progress, fetching)
+        except SourceError:
+          if other is None:
+            raise
+          sources.fastest.forget()
+          _fetch(other, route, todo, ("qlog.zst",), cache, f"the drive's logs from {other.name}", progress, fetching)
       except SourceError as e:
         raise RangeError(str(e))
       indexed.update({s: index_segment(cache / route / str(s) / "qlog.zst") for s in todo})
@@ -429,16 +462,27 @@ def render_resolved(r: Resolved, sources: Sources, cache: Path, settings: dict, 
   if detail != "full" and settings["detail"] == "auto":
     upload(full_files + wide_files)  # less detail now; the full files for next time
   log_name, video_name = render.LOGS[detail], render.VIDEOS[detail]
+  source, other, why = _quicker(sources, source, cache, r.route, [(s, n) for s in needed for n in (log_name, video_name)]
+                                + ([(earlier, log_name)] if earlier is not None else [])
+                                + (wide_files if detail == "full" else []), progress)
   # a copy the metered question has just given the size of, and the user said yes to, is not asked about twice
   if ask is not None and not (getattr(source, "through_server", False) and asked):
     _may_fetch_many(r, sources, source, cache, needed, earlier, (log_name, video_name), detail, settings, ask)
 
   def fetch(segments: list[int], names: tuple[str, ...], what: str) -> None:
-    _fetch(source, r.route, segments, names, cache, what, progress, fetching)
+    nonlocal source, other
+    try:
+      _fetch(source, r.route, segments, names, cache, what, progress, fetching)
+    except SourceError:
+      if other is None:
+        raise
+      sources.fastest.forget()
+      source, other = other, None
+      _fetch(source, r.route, segments, names, cache, f"the rest from {source.name}", progress, fetching)
 
   # one copy of a drive at a time, so a preview and a render of it never fetch the same files twice over
   with _fetching(r.route):
-    fetch(needed, (log_name, video_name), f"the {detail} files from {source.name}")
+    fetch(needed, (log_name, video_name), f"the {detail} files from {source.name}{why}")
     if earlier is not None:
       fetch([earlier], (log_name,), "the log before the range")
     wide = render.wide_segments(r.timeline, r.route_dir, r.start, r.end, settings["camera"], detail, progress)

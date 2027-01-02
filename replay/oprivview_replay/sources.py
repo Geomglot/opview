@@ -8,6 +8,7 @@ import re
 from datetime import datetime, timezone
 import ssl
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -117,6 +118,10 @@ class DeviceSource:
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
       return {}
     return {(s, n): found[f"{route}--{s}/{n}"] for s in segments for n in names if f"{route}--{s}/{n}" in found}
+
+  def sample(self, route: str, segment: int, name: str, size: int, got: Callable[[int], None], stop: threading.Event) -> None:
+    """read the start of a file and throw it away: see fastest.compare"""
+    ssh_source.sample(self.host, f"{route}--{segment}/{name}", size, got, stop)
 
   def fetch(self, route: str, segments: list[int], names: tuple[str, ...], cache: Path,
             progress: Callable[[int, int], None] | None = None) -> None:

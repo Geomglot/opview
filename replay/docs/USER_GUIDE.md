@@ -68,8 +68,11 @@ the folder they are in, or up to two levels above it if they are in `realdata` i
 the full video are in different places, add both: the app treats all your archive folders as one.
 
 - The app only reads the archive. Removing a folder from the list does not touch what is in it.
-- If a drive is in several places, the app uses the comma on your network first, then the archive, then comma Connect. If
-  the comma has deleted part of a drive, the app uses the archive.
+- If a drive is both on the comma on your network and in the archive, the app uses whichever is faster at that moment. It
+  reads a little from each, which takes a few seconds, and then copies from the quicker one. It remembers the answer for 10
+  minutes. For a small copy it does not compare, and uses the archive unless the comma was the faster one just before.
+- If the copy fails part-way, the app carries on from the other one. If only one of them has the files, it uses that one.
+  comma Connect comes after both.
 - When a NAS is not connected, a Mac or Linux computer is asked to connect it again with the password it has kept, and
   Windows does so by itself. If that does not work, the app says so and carries on with the other places. **Connect
   again** in App settings tries once more.

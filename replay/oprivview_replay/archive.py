@@ -359,6 +359,16 @@ class ArchiveSource:
   def sizes(self, route: str, segments: list[int], names: tuple[str, ...]) -> dict[tuple[int, str], int]:
     return {item: size for item, (_, size) in self._files(route, segments, names).items()}
 
+  def sample(self, route: str, segment: int, name: str, size: int, got: Callable[[int], None], stop: threading.Event) -> None:
+    """read the first [size] bytes of a file and throw them away, telling [got] as they come: see fastest.compare"""
+    file = self._file(route, segment, name)
+    if file is None:
+      raise SourceError(f"the archive does not have {name}")
+    with open(file, "rb", buffering=0) as f:
+      while size > 0 and not stop.is_set() and (chunk := f.read(min(size, 1 << 18))):
+        size -= len(chunk)
+        got(len(chunk))
+
   def fetch(self, route: str, segments: list[int], names: tuple[str, ...], cache: Path,
             progress: Callable[[int, int], None] | None = None) -> None:
     """Copy to this computer. [progress] is told, about once a second, how many bytes have come out of how many in all.
