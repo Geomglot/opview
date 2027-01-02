@@ -145,6 +145,17 @@ def how_to_connect() -> str:
   return "Open it in the file manager first, and choose to remember the password if it asks"
 
 
+def may_be_a_share(folder: Folder) -> bool:
+  """for a folder that is not there: whether it could be on a NAS that is not connected, so [how_to_connect] is worth
+  saying. A share that is not connected often has no address to go by, only a place where shares go."""
+  if folder.address:
+    return True
+  if sys.platform == "win32":  # a drive letter that is not there; on one that is, the folder itself is missing
+    drive = os.path.splitdrive(folder.path)[0]
+    return bool(drive) and not os.path.exists(drive + os.sep)
+  return folder.path.startswith("/Volumes/" if sys.platform == "darwin" else ("/mnt/", "/media/", "/run/", "/net/"))
+
+
 # ---- reading ----
 
 def _within(seconds: float, work: Callable[[], object]):

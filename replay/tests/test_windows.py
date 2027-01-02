@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -50,10 +51,16 @@ def _encoders_that_work(monkeypatch, working: set[str]):
 
 
 def test_the_graphics_card_encoder_is_used_when_it_really_works(monkeypatch):
-  tried = _encoders_that_work(monkeypatch, {"h264_qsv", "h264_mf"})
-  assert render.encoder("ffmpeg.exe") == "h264_qsv"
-  assert tried == ["h264_nvenc", "h264_qsv"]
-  assert render.encoder("ffmpeg.exe") == "h264_qsv" and len(tried) == 2  # asked once, then remembered
+  tried = _encoders_that_work(monkeypatch, {"h264_amf", "h264_mf"})
+  assert render.encoder("ffmpeg.exe") == "h264_amf"
+  assert tried == ["h264_nvenc", "h264_amf"]
+  assert render.encoder("ffmpeg.exe") == "h264_amf" and len(tried) == 2  # asked once, then remembered
+
+
+def test_only_encoders_in_the_ffmpeg_that_is_shipped_are_tried():
+  script = (Path(__file__).parents[1] / "packaging/build_ffmpeg_windows.sh").read_text()
+  built = script.split("--enable-encoder=")[1].split()[0].split(",")
+  assert set(render.WINDOWS_ENCODERS) <= set(built)
 
 
 def test_windows_own_encoder_is_the_last_resort(monkeypatch):

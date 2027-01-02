@@ -111,6 +111,7 @@ pinned by `tests/test_mac_pins.py`.
 Limits of the Windows release:
 - 64-bit Windows 10 or 11.
 - It is not code signed, so SmartScreen stops the installer the first time ("More info", then "Run anyway").
+  Where Smart App Control is on, the app does not run at all (see `docs/INSTALL-WINDOWS.md`).
 - It has so far been tested only in a virtual machine with no graphics card.
 
 ## Building for Linux

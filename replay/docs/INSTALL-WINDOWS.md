@@ -10,7 +10,7 @@ the Mac and Windows and notes where they differ.
 - 64-bit Windows 10 or 11.
 - About 250 MB of disk space for the app, and more for the drives you open. A minute of full detail drive takes about
   75 MB, and more with the wide camera. You can clear stored drives from the app.
-- To make MP4s: a graphics card from NVIDIA, Intel or AMD, or Windows' own video encoder. Windows has that encoder
+- To make MP4s: a graphics card from NVIDIA or AMD with a recent driver, or Windows' own video encoder. Windows has that encoder
   unless it is an "N" edition. On an N edition, install the Media Feature Pack from Settings, Apps, Optional features.
 
 You do not need Python, ffmpeg or anything else installed.
@@ -21,7 +21,8 @@ You do not need Python, ffmpeg or anything else installed.
    [releases page](https://github.com/Geomglot/opview/releases). Test versions are marked Pre-release, and their names
    start with `replay-`. If your browser warns that the file is not commonly downloaded, choose to keep it.
 2. Open it. The installer is not signed, so Windows SmartScreen may stop it with "Windows protected your PC". Click
-   **More info**, then **Run anyway**.
+   **More info**, then **Run anyway**. If Windows says Smart App Control blocked it, or the app does not open once it is
+   installed, see [Smart App Control](#smart-app-control).
 3. Follow the installer. It installs for you only, in your own folder, so it does not ask for an administrator. You can
    choose to add a desktop shortcut. At the end it can open the app.
 
@@ -34,6 +35,23 @@ yours, run this in PowerShell:
 ```powershell
 Get-FileHash "$HOME\Downloads\GeoRivView-Replay-*-Windows.exe" -Algorithm SHA256
 ```
+
+## Smart App Control
+
+Some Windows 11 PCs have Smart App Control turned on. It blocks parts of this app because they are not signed, and it has
+no **Run anyway** and no way to allow a single app. The installer may still run, but then the app does not open. To see
+whether it is on, open **Windows Security**, **App & browser control**, **Smart App Control settings**.
+
+The app only runs there if you turn Smart App Control **Off**. Think about that first:
+
+- It lowers the protection for the whole PC, not just for this app. Microsoft Defender Antivirus keeps working.
+- Microsoft says that with recent Windows updates you can turn it on again later. On a PC without them, that needs Windows
+  to be reset or reinstalled. Install all Windows updates first, and read what Windows says before you confirm.
+- When it is on again, it blocks this app again.
+
+If you would rather leave it on, use the app on another computer. Microsoft's
+[questions and answers](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+say more.
 
 ## Reaching your comma
 
@@ -74,6 +92,8 @@ Explorer**, and rendering speed on a real PC has not been measured yet. Please t
 
 - **There is no Run anyway button.** Click **More info** first. If your PC is managed by an employer or school, its
   settings may not allow unsigned programs.
+- **The app does not open, or Windows says an Application Control policy or Smart App Control blocked a file.** See
+  [Smart App Control](#smart-app-control).
 - **Reaching the comma fails because the system cannot find the file specified.** SSH is missing. Add OpenSSH Client,
   as above.
 - **Rendering fails with a message about the video encoder.** Update your graphics driver. On an N edition of Windows,

@@ -52,6 +52,19 @@ def test_drives_are_found_at_each_depth_and_two_folders_make_one_archive(nas):
   assert source(video).listing() == {}, "video with no log cannot play"
 
 
+@pytest.mark.parametrize("system, path, there, said", [
+  ("darwin", "/Volumes/nas/drives", False, True), ("darwin", "/Users/me/drives", False, False),
+  ("linux", "/mnt/nas/drives", False, True), ("linux", "/home/me/drives", False, False),
+  ("win32", "C:/drives", True, False), ("win32", "Z:/drives", False, True)])
+def test_signing_in_to_a_nas_is_only_suggested_where_one_could_be(monkeypatch, system, path, there, said):
+  monkeypatch.setattr(archive.sys, "platform", system)
+  monkeypatch.setattr(archive.os.path, "splitdrive", lambda p: (p[:2], p[2:]))
+  monkeypatch.setattr(archive.os.path, "exists", lambda p: there)
+  result = archive.may_be_a_share(Folder(path, None, None)), archive.may_be_a_share(Folder(path, "smb://nas/share", ""))
+  monkeypatch.undo()
+  assert result == (said, True)
+
+
 def test_empty_folders_at_the_start_of_a_drive_are_left_out(nas):
   logs, _ = nas
   (logs / "4440a486580ed7c6/realdata" / f"{R2}--2").mkdir()

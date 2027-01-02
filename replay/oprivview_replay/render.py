@@ -47,10 +47,11 @@ def _tool(name: str) -> str:
   return found
 
 
-# Windows: the graphics card's own encoder if there is one (NVIDIA, Intel, AMD), else Windows' built-in one (Media
-# Foundation). The ffmpeg shipped is LGPL, so it has no x264 to fall back on.
-WINDOWS_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf", "h264_mf")
-NO_ENCODER = ("This computer has no H.264 video encoder that ffmpeg can use: no NVIDIA, Intel or AMD graphics encoder "
+# Windows: the graphics card's own encoder if there is one (NVIDIA, AMD), else Windows' built-in one (Media Foundation).
+# These are the ones packaging/build_ffmpeg_windows.sh builds in; Intel's own (h264_qsv) is not. The ffmpeg shipped is
+# LGPL, so it has no x264 to fall back on.
+WINDOWS_ENCODERS = ("h264_nvenc", "h264_amf", "h264_mf")
+NO_ENCODER = ("This computer has no H.264 video encoder that ffmpeg can use: no NVIDIA or AMD graphics encoder "
               "answered, and Windows' own Media Foundation encoder is missing too. On a Windows \"N\" edition, install "
               "the Media Feature Pack from Settings > Apps > Optional features, then try again.")
 _encoders: dict[str, str] = {}

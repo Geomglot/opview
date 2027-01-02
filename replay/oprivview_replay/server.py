@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from . import admin, folders, jobs, params, places, render, ssh_source, sun
-from .archive import ArchiveSource, Folder, how_to_connect
+from .archive import ArchiveSource, Folder, how_to_connect, may_be_a_share
 from .settings import Settings, default_file as settings_file
 from .uploads import UploadRequests
 from .sources import FULL_FILES, LOGS_FILES, QUICK_FILES, ConnectSource, DeviceSource, SourceError, incomplete_marker, parse_drive_ref
@@ -518,7 +518,8 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
     folder = Folder.chosen(a.path)
     found = _check_archive(folder, True)
     if found["error"]:
-      raise HTTPException(422, found["error"] if folder.address else f"{found['error']}. If it is on a NAS: {how_to_connect()}.")
+      hint = f". If it is on a NAS: {how_to_connect()}." if not folder.address and may_be_a_share(folder) else ""
+      raise HTTPException(422, found["error"] + hint)
     if not found["drives"]:
       raise HTTPException(422, f"No drives were found in {folder.path}. It should hold folders named as on the comma, such as "
                           "0000005a--f16da7af40--0, or the realdata folder or device folder they are in.")
