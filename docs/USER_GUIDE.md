@@ -10,7 +10,7 @@ speeds, alerts and the status of steering and cruise control.
 
 It only watches. Nothing you do in GeoRivView changes how the car drives or any setting on the comma.
 
-This guide covers version 0.1.2-rivian.7.
+This guide covers version 0.1.2-rivian.12.
 
 ## What you need
 
