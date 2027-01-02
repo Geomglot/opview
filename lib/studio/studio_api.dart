@@ -119,10 +119,16 @@ class StudioApi {
   Future<List<ParamSpec>> params() async => [for (final j in await _call('GET', '/params')) ParamSpec(j)];
 
   /// [error] says what could not be reached (the comma, Connect, or both); the routes found are returned anyway.
-  /// [metric] is the comma's km or miles setting, null when the comma cannot be reached.
-  Future<({List<RouteInfo> routes, String? error, bool? metric})> routes() async {
-    final j = await _call('GET', '/routes');
-    return (routes: [for (final r in j['routes']) RouteInfo(r)], error: j['error'] as String?, metric: j['metric'] as bool?);
+  /// [metric] is the comma's km or miles setting when it last answered, null when it never has.
+  /// [waiting]: the comma has not answered yet, and these are the drives from elsewhere; [waitForComma] then gives all.
+  Future<({List<RouteInfo> routes, String? error, bool? metric, bool waiting})> routes({bool waitForComma = false}) async {
+    final j = await _call('GET', waitForComma ? '/routes?wait=true' : '/routes');
+    return (
+      routes: [for (final r in j['routes']) RouteInfo(r)],
+      error: j['error'] as String?,
+      metric: j['metric'] as bool?,
+      waiting: j['waiting'] == true
+    );
   }
 
   /// [preview] prepares the drive for the window to play instead of encoding an MP4; [check] only finds the range, and

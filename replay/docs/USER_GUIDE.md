@@ -73,6 +73,8 @@ the full video are in different places, add both: the app treats all your archiv
   minutes. For a small copy it does not compare, and uses the archive unless the comma was the faster one just before.
 - If the copy fails part-way, the app carries on from the other one. If only one of them has the files, it uses that one.
   comma Connect comes after both.
+- The list does not wait for a slow comma: it shows the drives in the archive and on comma Connect, says **Still asking
+  the comma for its drives**, and adds those when the comma answers.
 - When a NAS is not connected, a Mac or Linux computer is asked to connect it again with the password it has kept, and
   Windows does so by itself. If that does not work, the app says so and carries on with the other places. **Connect
   again** in App settings tries once more.

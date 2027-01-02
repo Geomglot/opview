@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -93,6 +94,59 @@ void main() {
     }
     expect(posted.single['route'], '0000005a--f16da7af40');
     expect(posted.single['options'], {'view': 'detailed', 'bottom_bar': 'laneCentering', 'parts': ['wheel:on']});
+    await tester.runAsync(() => server.close(force: true));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a slow comma: the other drives show first, and its own are added with the chosen drive still chosen', (tester) async {
+    HttpOverrides.global = null;
+    late HttpServer server;
+    final commaAnswers = Completer<void>();
+    Map<String, Object?> drive(String route, {bool onDevice = false}) => {
+          'route': route, 'segments': [0, 1], 'first': 0, 'last': 1, 'on_device': onDevice, 'on_connect': false, 'on_archive': !onDevice, 'detail': 'full'
+        };
+    await tester.runAsync(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        Object body = {'ok': true};
+        if (req.uri.path == '/params') {
+          body = _params;
+        } else if (req.uri.path == '/routes') {
+          final waits = req.uri.queryParameters['wait'] == 'true';
+          if (waits) await commaAnswers.future;
+          body = {'online': waits, 'waiting': !waits, 'metric': false, 'routes': [
+            if (waits) drive('0000005b--aaaaaaaaaa', onDevice: true),
+            drive('0000005a--f16da7af40'),
+          ]};
+        }
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(body));
+        await req.response.close();
+      });
+    });
+    tester.view.physicalSize = const Size(1320, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> until(bool Function() there) async {
+      for (var i = 0; i < 40 && !there(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(there(), isTrue);
+    }
+
+    final asking = find.text('Still asking the comma for its drives');
+    final api = StudioApi(Uri.parse('http://127.0.0.1:${server.port}'));
+    await tester.pumpWidget(MaterialApp(home: StudioPage(start: () async => Sidecar(null, api))));
+    await until(() => asking.evaluate().isNotEmpty);
+    final tile = find.widgetWithText(ListTile, '0000005a--f16da7af40');
+    await tester.tap(tile);
+    await tester.pump();
+    expect(tester.widget<ListTile>(tile).selected, isTrue);
+    commaAnswers.complete();
+    await until(() => asking.evaluate().isEmpty);
+    expect(find.widgetWithText(ListTile, '0000005b--aaaaaaaaaa'), findsOneWidget);
+    expect(tester.widget<ListTile>(tile).selected, isTrue);
     await tester.runAsync(() => server.close(force: true));
     await tester.pumpWidget(const SizedBox());
   });

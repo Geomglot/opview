@@ -127,6 +127,8 @@ class _StudioPageState extends State<StudioPage> {
   List<ParamSpec> _specs = [];
   List<RouteInfo> _routes = [];
   String? _routesError;
+  bool _waitingForComma = false; // the list is shown, and the comma's own drives are still to come
+  int _listAsked = 0;
   bool? _metric;
   RouteInfo? _route;
   // which drives the list shows, and whether the panel for choosing that is open
@@ -244,12 +246,35 @@ class _StudioPageState extends State<StudioPage> {
   }
 
   Future<void> _loadRoutes() async {
-    final r = await _sidecar!.api.routes();
+    final asked = ++_listAsked; // a list asked for later replaces this one, whichever answers first
+    if (await _showRoutes(asked)) unawaited(_addCommasDrives(asked));
+  }
+
+  /// returns whether the comma has still to answer
+  Future<bool> _showRoutes(int asked, {bool waitForComma = false}) async {
+    final r = await _sidecar!.api.routes(waitForComma: waitForComma);
+    if (!mounted || asked != _listAsked) return false;
     setState(() {
       _routes = r.routes;
       _routesError = r.error;
       _metric = r.metric;
+      _waitingForComma = r.waiting;
+      // the drive chosen stays chosen, with what is known of it now
+      _route = r.routes.where((n) => n.route == _route?.route).firstOrNull ?? _route;
     });
+    return r.waiting;
+  }
+
+  Future<void> _addCommasDrives(int asked) async {
+    try {
+      await _showRoutes(asked, waitForComma: true);
+    } catch (e) {
+      if (!mounted || asked != _listAsked) return;
+      setState(() {
+        _waitingForComma = false;
+        _routesError = '$e';
+      });
+    }
   }
 
   /// ask GitHub for a newer version, and offer it; [quiet] (at start) says nothing unless there is one
@@ -854,6 +879,14 @@ class _StudioPageState extends State<StudioPage> {
                   child: Text(_filter.isEmpty ? '' : '${_routes.where(_shows).length} of ${_routes.length} shown',
                       textAlign: TextAlign.end, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
             ])),
+        if (_waitingForComma)
+          const Padding(
+              padding: EdgeInsets.all(12),
+              child: Row(children: [
+                SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                SizedBox(width: 10),
+                Expanded(child: Text('Still asking the comma for its drives')),
+              ])),
         if (_routesError != null)
           Padding(
               padding: const EdgeInsets.all(12),

@@ -3,6 +3,7 @@
   python -m oprivview_replay.server --port 8765
 """
 import argparse
+import concurrent.futures
 import os
 import subprocess
 import sys
@@ -11,7 +12,9 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
@@ -25,6 +28,31 @@ from .sources import FULL_FILES, LOGS_FILES, QUICK_FILES, ConnectSource, DeviceS
 from .cli import DEFAULT_APP, DEFAULT_CACHE, default_cache
 from .logs import index_segment
 from .timeline import RangeError
+
+
+COMMA_FIRST_S = 1.5  # how long a list waits for the comma once the others have answered, counted from when all were asked
+
+
+@dataclass
+class Asked:
+  """the drive lists being fetched, each on its own"""
+  comma: concurrent.futures.Future
+  archive: concurrent.futures.Future | None
+  connect: concurrent.futures.Future | None
+  at: float = field(default_factory=time.monotonic)
+
+
+def later(work: Callable[[], object]) -> concurrent.futures.Future:
+  """[work] on a thread of its own, one that does not keep the server from quitting"""
+  f: concurrent.futures.Future = concurrent.futures.Future()
+
+  def run() -> None:
+    try:
+      f.set_result(work())
+    except BaseException as e:
+      f.set_exception(e)
+  threading.Thread(target=run, daemon=True).start()
+  return f
 
 
 class Cancelled(Exception):
@@ -185,26 +213,52 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
   def get_params():
     return params.describe()
 
+  lists: dict[str, Asked] = {}  # the last asking, for a window that was shown a list before the comma had answered
+
+  def ask_for_lists() -> Asked:
+    def comma() -> tuple[dict, bool | None]:
+      return sources.device.listing(), sources.device.is_metric()
+    connect_listed = sources.connect is not None and sources.connect.available()
+    return Asked(comma=later(comma), archive=later(archive.listing) if archive.available() else None,
+                 connect=later(sources.connect.listing) if connect_listed else None)
+
   @app.get("/routes")
-  def routes():
-    """one row per drive, newest first, from the comma, the archive folders and comma Connect together"""
+  def routes(wait: bool = False):
+    """One row per drive, newest first, from the comma, the archive folders and comma Connect together, all asked at
+    once. A comma on a weak link can take many seconds: when it has not answered soon after the others, the drives they
+    have are given, with "waiting" true. Asking again with [wait] then gives the whole list once the comma has answered,
+    without reading the others again."""
+    asked = lists.get("last") if wait else None
+    if asked is None:
+      asked = lists["last"] = ask_for_lists()
+    others = [f for f in (asked.archive, asked.connect) if f is not None]
+    concurrent.futures.wait(others)
+    waiting = False
+    if not wait and any(f.exception() is None and f.result() for f in others):
+      concurrent.futures.wait([asked.comma], max(0.0, asked.at + COMMA_FIRST_S - time.monotonic()))
+      waiting = not asked.comma.done()
     rows: dict[str, dict] = {}
     problems = []
     device_up = False
     away = None
+    metric = None
     try:
-      for route, info in sources.device.listing().items():
+      listing, metric = ({}, None) if waiting else asked.comma.result()
+      for route, info in listing.items():
         # the comma's own start time is from its file times; Connect's, below, replaces it where Connect has the drive
         rows[route] = {"route": route, "segments": info["segments"], "on_device": True, "on_connect": False,
                        "start_ms": info["start_ms"]}
-      device_up = True
+      device_up = not waiting
     except SourceError as e:
       away = str(e)
-    metric = sources.device.is_metric() if device_up else None
+    if metric is None:
+      metric = settings["metric"]  # as the comma last said, so the distances do not change unit when it answers
+    elif metric != settings["metric"]:
+      settings.update(metric=metric)
     archive_up = False
-    if archive.available():
+    if asked.archive is not None:
       try:
-        for route, info in archive.listing().items():
+        for route, info in asked.archive.result().items():
           row = rows.setdefault(route, {"route": route, "on_device": False, "on_connect": False, **info})
           row["on_archive"] = True
           if len(info["segments"]) > len(row["segments"]):  # the comma has deleted some of it: see jobs.Sources.listed
@@ -214,9 +268,9 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
         pass  # said below
       problems += archive.problems
     connect_up = False
-    if sources.connect is not None and sources.connect.available():
+    if asked.connect is not None:
       try:
-        for route, info in sources.connect.listing().items():
+        for route, info in asked.connect.result().items():
           row = rows.setdefault(route, {"route": route, "segments": info["segments"], "on_device": False})
           _connect_details(row, info)
         connect_up = True
@@ -249,7 +303,7 @@ def make_app(host: str | None = None, cache: Path = DEFAULT_CACHE, renderer: Pat
       row["detail"] = "full" if row["on_device"] else row.get("detail", "small")
     # drives added by hand first, where they can be found, and then the user's own, newest first
     ordered = sorted(sorted(rows.values(), key=lambda r: r["route"], reverse=True), key=lambda r: not r.get("public"))
-    return {"online": device_up, "metric": metric, "error": "; ".join(problems) or None, "routes": ordered}
+    return {"online": device_up, "waiting": waiting, "metric": metric, "error": "; ".join(problems) or None, "routes": ordered}
 
   def _connect_details(row: dict, info: dict) -> None:
     row.update(on_connect=True, start_ms=info["start_ms"], end_ms=info["end_ms"], km=info["km"], lat=info["lat"], lon=info["lon"],
