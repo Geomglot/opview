@@ -86,7 +86,8 @@ Versions before 0.1.2 came as a zip with no installer. If you used one, delete i
 ## Differences from the Mac
 
 The [user guide](USER_GUIDE.md) notes each one where it comes up: clips go to Videos, **Show in Finder** is **Show in
-Explorer**, and rendering speed on a real PC has not been measured yet. Please tell us how long it takes on yours.
+Explorer**. Saving an MP4 took about 2 minutes for each minute of drive on an older laptop that was plugged in. Please
+tell us how long it takes on yours.
 
 ## If something goes wrong
 

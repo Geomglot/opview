@@ -112,7 +112,8 @@ Limits of the Windows release:
 - 64-bit Windows 10 or 11.
 - It is not code signed, so SmartScreen stops the installer the first time ("More info", then "Run anyway").
   Where Smart App Control is on, the app does not run at all (see `docs/INSTALL-WINDOWS.md`).
-- It has so far been tested only in a virtual machine with no graphics card.
+- It has so far been tested in a virtual machine with no graphics card and on one laptop (Windows 11, Intel Core
+  i7-6820HQ, GeForce 940MX), where it used Windows' own encoder.
 
 ## Building for Linux
 

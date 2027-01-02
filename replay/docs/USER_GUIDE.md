@@ -209,9 +209,9 @@ Press **Preview** to play the range in the window.
 ## Saving an MP4
 
 Press **Render MP4**. Progress stays in the window, and you can carry on using your computer. Rendering takes longer than
-the drive itself: about 2 minutes for each minute of drive on the Mac it was tested on. Windows has not been timed on a real
-PC yet; in a virtual machine with no graphics card it took about 3.5 minutes per minute of drive. Linux has not been
-timed on a real PC yet either; with no graphics card, as in most virtual machines, it is much slower, because the
+the drive itself: about 2 minutes for each minute of drive, both on the Mac it was tested on and on an older Windows laptop
+(Intel Core i7-6820HQ) that was plugged in. On battery it can take longer. In a Windows virtual machine with no graphics
+card it took about 3.5 minutes. Linux has not been timed on a real PC yet; with no graphics card, as in most virtual machines, it is much slower, because the
 processor does the drawing.
 
 - While it renders, the preview area shows the frame it has reached, updated about once a second, and the line under the
